@@ -1,0 +1,56 @@
+@page "/hosts/{hostId:guid}/routes/{routeId:guid}"
+@model EditRouteModel
+@using Sockless.Gate.Features.Hosts
+@{ var isNew = Model.RouteId is null; ViewData["Title"] = isNew ? "Add route" : "Edit route"; ViewData["Section"] = "Hosts"; }
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / <a href="/hosts/@Model.HostId">@Model.Host.Name</a> / Route</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>Send one path of @Model.Host.PrimaryHostname somewhere else, or limit who can reach it.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="columns">
+            <div class="field">
+                <label asp-for="Input.PathPrefix">Path</label>
+                <input asp-for="Input.PathPrefix" type="text" placeholder="/api" autocapitalize="off" spellcheck="false">
+                <p class="hint">Also matches everything below it. Case-sensitive.</p>
+                <field-error for="Input.PathPrefix" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.BackendUrl">Backend</label>
+                <input asp-for="Input.BackendUrl" type="text" autocapitalize="off" spellcheck="false">
+                <field-error for="Input.BackendUrl" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.AccessPolicyId">Who can reach it</label>
+                <select asp-for="Input.AccessPolicyId">
+                    <option value="">Same as the host</option>
+                    @foreach (var policy in Model.Policies)
+                    {
+                        <option value="@policy.Id">@policy.Name: @policy.Summary</option>
+                    }
+                </select>
+                <p class="hint">Backends may treat variants such as /Admin or //admin as the same path. To isolate something sensitive, give it its own hostname.</p>
+                <field-error for="Input.AccessPolicyId" />
+            </div>
+            <div>
+                <div class="check">
+                    <input asp-for="Input.StripPrefix" type="checkbox">
+                    <label asp-for="Input.StripPrefix">Remove the path before forwarding</label>
+                    <p class="hint">The backend sees / instead of the path.</p>
+                </div>
+                <div class="check">
+                    <input asp-for="Input.SkipBackendTlsVerify" type="checkbox">
+                    <label asp-for="Input.SkipBackendTlsVerify">Accept any backend certificate</label>
+                </div>
+            </div>
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save route</button><a class="btn" href="/hosts/@Model.HostId">Cancel</a></div>
+</form>
+@if (!isNew)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete route</h2>
+        <p>@Model.Input.PathPrefix goes back to the host's own backend and access policy.</p>
+        <button class="btn danger" type="submit">Delete route @Model.Input.PathPrefix</button>
+    </form>
+}

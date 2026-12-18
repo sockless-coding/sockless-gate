@@ -1,0 +1,79 @@
+@page "/certificates"
+@model ListCertificatesModel
+@using Sockless.Gate.Features.Certificates
+@{ ViewData["Title"] = "Certificates"; ViewData["Section"] = "Certificates"; var manage = User.Can(Capabilities.ManageCertificates); }
+<div class="page-header">
+    <div><h1>Certificates</h1><p>Uploaded certificates, and the ones Traefik gets automatically.</p></div>
+    @if (manage) { <a class="btn" href="/certificates/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Upload certificate</a> }
+</div>
+<h2>Uploaded</h2>
+@if (Model.State.Certificates.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>
+        <p>No uploaded certificates</p><p>Upload one from your company's CA or a commercial provider to use it on hosts.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Certificate</th><th>Covers</th><th>Issuer</th><th>Expires</th><th>Used by</th>@if (manage) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var c in Model.State.Certificates)
+            {
+                var (label, tone) = ListCertificatesModel.Expiry(c.NotAfter);
+                var users = Model.State.Hosts.Where(h => h.CertificateId == c.Id).ToList();
+                <tr>
+                    <td>@c.Name@if (c.ChainLength == 1) { <div class="small secondary" title="Clients may not trust it unless it was issued directly by a root they know.">No intermediates</div> }</td>
+                    <td class="mono">@string.Join(", ", c.DnsNames)</td>
+                    <td>@c.Issuer</td>
+                    <td><span class="mono">@c.NotAfter.ToString("yyyy-MM-dd")</span> <span class="badge @tone">@label</span></td>
+                    <td>@(users.Count == 0 ? "Not used" : string.Join(", ", users.Select(h => h.Name)))</td>
+                    @if (manage)
+                    {
+                        <td class="row-actions">
+                            <a class="btn" href="/certificates/@c.Id/replace" aria-label="Replace @c.Name">Replace</a>
+                            <a class="btn danger" href="/certificates/@c.Id/delete" aria-label="Delete @c.Name">Delete</a>
+                        </td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<h2>Automatic (ACME)</h2>
+@if (!Model.HasResolvers)
+{
+    <p class="callout">No ACME resolver is set up. Add one to traefik.yml and to the Gate__CertResolvers settings to get certificates automatically.</p>
+}
+else if (Model.Automatic.Count == 0)
+{
+    <p class="secondary">No host uses an automatic certificate yet. Choose one when you add or edit a host.</p>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Host</th><th>Requested from</th><th>Served now</th><th>Expires</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Automatic)
+            {
+                <tr>
+                    <td><a href="/hosts/@item.Host.Id">@item.Host.Name</a><div class="mono secondary">@item.Host.PrimaryHostname</div></td>
+                    <td>@item.Resolver@(item.Host.AcmeWildcard ? ", wildcard" : "")</td>
+                    @if (item.Served is not { } served) { <td colspan="2"><span class="badge">Unknown</span> Traefik could not be reached.</td> }
+                    else if (served.Subject == "TRAEFIK DEFAULT CERT") { <td colspan="2"><span class="badge warning">Waiting…</span> Not issued yet. If this lasts, check Traefik's log.</td> }
+                    else
+                    {
+                        var (label, tone) = ListCertificatesModel.Expiry(served.NotAfter);
+                        <td>@served.Subject, by @served.Issuer</td>
+                        <td><span class="mono">@served.NotAfter.ToString("yyyy-MM-dd")</span> <span class="badge @tone">@label</span></td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

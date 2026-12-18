@@ -1,0 +1,123 @@
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.DataProtection;
+using Microsoft.AspNetCore.DataProtection.KeyManagement;
+using Microsoft.AspNetCore.DataProtection.Repositories;
+using Microsoft.AspNetCore.HttpOverrides;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
+using Sockless.Gate.Common;
+using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Certificates;
+using Sockless.Gate.Features.TraefikConfig;
+using Sockless.Gate.Integrations.Traefik;
+
+var builder = WebApplication.CreateBuilder(args);
+var services = builder.Services;
+
+services.AddOptions<GateOptions>().BindConfiguration("Gate").ValidateDataAnnotations().ValidateOnStart();
+services.AddDbContext<GateDbContext>((provider, db) =>
+    db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Gate")));
+services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
+services.AddHttpContextAccessor();
+services.AddScoped<RoutingChange>();
+
+services.AddDataProtection().SetApplicationName("sockless-gate");
+services.AddOptions<KeyManagementOptions>().Configure<IOptions<GateOptions>, ILoggerFactory>((keys, gate, logs) =>
+    keys.XmlRepository = new FileSystemXmlRepository(Directory.CreateDirectory(gate.Value.KeysPath), logs));
+
+// Sign-in: local accounts today. Authorization below only looks at the role claim, so other schemes can be added.
+services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+services.AddIdentityCore<GateUser>(identity =>
+    {
+        identity.Password.RequiredLength = 12;
+        identity.Password.RequireDigit = identity.Password.RequireUppercase =
+            identity.Password.RequireLowercase = identity.Password.RequireNonAlphanumeric = false;
+        identity.Password.RequiredUniqueChars = 5;
+        identity.Lockout.MaxFailedAccessAttempts = 5;
+        identity.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        identity.SignIn.RequireConfirmedAccount = true; // "confirmed" means enabled, see EnabledUsersOnly
+    })
+    .AddEntityFrameworkStores<GateDbContext>().AddSignInManager().AddDefaultTokenProviders()
+    .AddClaimsPrincipalFactory<GateClaimsFactory>();
+services.AddScoped<IUserConfirmation<GateUser>, EnabledUsersOnly>();
+services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero); // role changes apply at once
+services.ConfigureApplicationCookie(cookie =>
+{
+    cookie.Cookie.Name = "sockless-gate";
+    cookie.Cookie.SameSite = SameSiteMode.Lax;
+    cookie.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
+    cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
+    cookie.LoginPath = "/sign-in";
+    cookie.AccessDeniedPath = "/access-denied";
+});
+
+// Deny by default: without its own policy, an endpoint still needs a signed-in user with a known role.
+var authorization = services.AddAuthorizationBuilder()
+    .SetFallbackPolicy(new AuthorizationPolicyBuilder().RequireAuthenticatedUser().RequireRole(Enum.GetNames<Role>()).Build());
+foreach (var (capability, roles) in Capabilities.Grants)
+    authorization.AddPolicy(capability, policy => policy.RequireAuthenticatedUser().RequireRole(roles.Select(r => r.ToString())));
+
+services.AddRazorPages(pages =>
+{
+    pages.RootDirectory = "/Features";
+    pages.Conventions.AddPageRoute("/Hosts/EditRoute", "/hosts/{hostId:guid}/routes/new");
+    pages.Conventions.AddPageRoute("/Policies/EditPolicy", "/policies/new");
+    pages.Conventions.AddPageRoute("/Certificates/UploadCertificate", "/certificates/new");
+    pages.Conventions.AddPageRoute("/Users/EditUser", "/users/new");
+});
+
+services.AddHttpClient<TraefikApi>((provider, http) =>
+{
+    http.BaseAddress = new Uri(provider.GetRequiredService<IOptions<GateOptions>>().Value.TraefikApiUrl.TrimEnd('/') + "/");
+    http.Timeout = TimeSpan.FromSeconds(3);
+});
+services.AddSingleton<CertificateVault>();
+services.AddHostedService<PublishCertificates>();
+
+services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<GateOptions>>((forwarded, gate) =>
+{
+    forwarded.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    foreach (var network in gate.Value.TrustedProxies)
+        forwarded.KnownIPNetworks.Add(System.Net.IPNetwork.Parse(network));
+});
+
+var app = builder.Build();
+
+app.UseForwardedHeaders();
+app.UseExceptionHandler(error => error.Run(context =>
+    context.Response.WriteAsync("Something went wrong in Sockless Gate. The details are in its log. Sites keep working.")));
+app.Use((context, next) =>
+{
+    var headers = context.Response.Headers;
+    headers.ContentSecurityPolicy = "default-src 'self'; img-src 'self' data:; frame-ancestors 'none'; form-action 'self'; base-uri 'none'; object-src 'none'";
+    headers.XContentTypeOptions = "nosniff";
+    headers["Referrer-Policy"] = "same-origin";
+    return next();
+});
+app.UseRouting();
+app.UseWhen(context => context.GetEndpoint()?.Metadata.GetMetadata<PageActionDescriptor>() is not null, pages => pages.Use(async (context, next) =>
+{
+    if (context.RequestServices.GetRequiredService<DatabaseStartup>().IsReady)
+    {
+        await next();
+        return;
+    }
+
+    context.Response.StatusCode = StatusCodes.Status503ServiceUnavailable;
+    context.Response.Headers.RetryAfter = "5";
+    await context.Response.WriteAsync("Sockless Gate is starting and waiting for its database. Try again in a few seconds.");
+}));
+app.UseAuthentication();
+app.UseAuthorization();
+
+// Anonymous on purpose: the sign-in page needs its styles, and the health check reveals nothing.
+app.MapStaticAssets().AllowAnonymous();
+app.MapGet("/health", () => "ok").AllowAnonymous();
+GetConfig.Map(app);
+app.MapRazorPages().WithStaticAssets();
+
+app.Run();
+
+public partial class Program;

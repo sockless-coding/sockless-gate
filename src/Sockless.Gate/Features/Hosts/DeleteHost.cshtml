@@ -1,0 +1,10 @@
+@page "/hosts/{id:guid}/delete"
+@model DeleteHostModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Delete host"; ViewData["Section"] = "Hosts"; }
+<div class="page-header"><h1>Delete host '@Model.Host.Name'?</h1></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="card">
+    <p>Traefik stops serving @string.Join(", ", Model.Host.Hostnames) within a few seconds. To pause it instead, edit the host and turn off "Serve this host".</p>
+    <div class="actions"><button class="btn danger" type="submit">Delete @Model.Host.Name</button><a class="btn" href="/hosts/@Model.Id">Cancel</a></div>
+</form>

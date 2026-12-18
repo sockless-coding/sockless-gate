@@ -1,0 +1,9 @@
+@page "/hosts/new"
+@model CreateHostModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Add host"; ViewData["Section"] = "Hosts"; }
+<div class="page-header"><div><h1>Add host</h1><p>Put a site behind the gate. You can add path routes afterwards.</p></div></div>
+<form method="post" class="form">
+    <partial name="_HostForm" model="Model" />
+    <div class="actions"><button class="btn primary" type="submit">Add host</button><a class="btn" href="/hosts">Cancel</a></div>
+</form>

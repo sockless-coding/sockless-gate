@@ -1,0 +1,13 @@
+@page "/setup"
+@model SetupModel
+@using Sockless.Gate.Features.Auth
+@{ Layout = "/Common/Layout/_SignedOut.cshtml"; ViewData["Title"] = "First setup"; }
+<form method="post" class="card">
+    <h1>First setup</h1>
+    <p class="secondary">Create the first administrator. The setup code is the Gate__SetupCode value on the server.</p>
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <div class="field"><label asp-for="Input.Code">Setup code</label><input asp-for="Input.Code" type="password" autocomplete="off"><field-error for="Input.Code" /></div>
+    <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="username" autocapitalize="off"><field-error for="Input.UserName" /></div>
+    <div class="field"><label asp-for="Input.Password">Password</label><input asp-for="Input.Password" type="password" autocomplete="new-password"><p class="hint">At least 12 characters.</p><field-error for="Input.Password" /></div>
+    <button class="btn primary" type="submit">Create administrator</button>
+</form>

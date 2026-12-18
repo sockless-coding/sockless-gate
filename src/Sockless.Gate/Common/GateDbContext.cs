@@ -1,0 +1,77 @@
+using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore;
+using Sockless.Gate.Domain;
+
+namespace Sockless.Gate.Common;
+
+public enum GateLock : long { Routing = 7301, Users = 7302 }
+
+public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : IdentityUserContext<GateUser, Guid>(options)
+{
+    public DbSet<ProxyHost> Hosts => Set<ProxyHost>();
+    public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
+    public DbSet<Certificate> Certificates => Set<Certificate>();
+    public DbSet<AuditEntry> Audit => Set<AuditEntry>();
+
+    protected override void OnModelCreating(ModelBuilder builder)
+    {
+        base.OnModelCreating(builder);
+
+        builder.Entity<GateUser>().Property(u => u.Role).HasConversion<string>();
+
+        builder.Entity<ProxyHost>(e =>
+        {
+            e.Property(h => h.Id).ValueGeneratedNever();
+            e.Property(h => h.CertificateSource).HasConversion<string>();
+            e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(h => h.Routes).WithOne().HasForeignKey(r => r.HostId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<HostRoute>(e =>
+        {
+            e.ToTable("HostRoutes");
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.HasIndex(r => new { r.HostId, r.PathPrefix }).IsUnique();
+            e.HasOne<AccessPolicy>().WithMany().HasForeignKey(r => r.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<AccessPolicy>(e =>
+        {
+            e.Property(p => p.Id).ValueGeneratedNever();
+            e.Property(p => p.Kind).HasConversion<string>();
+            e.HasIndex(p => p.Name).IsUnique();
+            e.HasData(
+                new { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public, Countries = new List<string>() },
+                new { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly, Countries = new List<string>() });
+        });
+        builder.Entity<Certificate>(e =>
+        {
+            e.Property(c => c.Id).ValueGeneratedNever();
+            e.HasIndex(c => c.Name).IsUnique();
+        });
+        builder.Entity<AuditEntry>(e =>
+        {
+            e.Property(a => a.Before).HasColumnType("jsonb");
+            e.Property(a => a.After).HasColumnType("jsonb");
+            e.HasIndex(a => a.At);
+            e.HasIndex(a => a.Action);
+        });
+    }
+
+    /// <summary>Serialises changes that must see each other. Released when the transaction ends.</summary>
+    public Task LockAsync(GateLock which, CancellationToken ct) =>
+        Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock({(long)which})", ct);
+
+    public async Task<RoutingState> LoadRoutingAsync(CancellationToken ct) => new()
+    {
+        Hosts = await Hosts.Include(h => h.Routes.OrderBy(r => r.PathPrefix)).OrderBy(h => h.Name).ThenBy(h => h.Id).ToListAsync(ct),
+        Policies = await AccessPolicies.OrderBy(p => p.Name).ToListAsync(ct),
+        Certificates = await Certificates.OrderBy(c => c.Name).ToListAsync(ct),
+    };
+
+    /// <summary>
+    /// Tells "every host was removed on purpose" from "this database is new or was lost". In the second case
+    /// nothing may be published, or Traefik would drop every route.
+    /// </summary>
+    public async Task<bool> IsInitialisedAsync(RoutingState state, CancellationToken ct) =>
+        state.Hosts.Count > 0 || await Audit.AnyAsync(a => a.Action == AuditActions.HostDeleted, ct);
+}

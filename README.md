@@ -1,2 +1,60 @@
-# sockless-gate
-Sockless Gate
+# Sockless Gate
+
+A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](https://www.crowdsec.net/). Add a site, choose who can reach it and which protection it gets, and pick its certificate, all from a LAN-only web page.
+
+- **Hosts and routes:** hostnames, aliases and path routes, each with its own backend.
+- **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
+- **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
+- **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
+
+Sockless Gate is never in the request path. Traefik polls it for configuration and keeps serving if it is down.
+
+## Install
+
+You need Docker with Compose, and a DNS name for the admin page that resolves to this server on your LAN.
+
+1. In `deploy/`, copy `.env.example` to `.env` and `traefik/traefik.example.yml` to `traefik/traefik.yml`.
+2. Fill in `.env`. Put the same CrowdSec key in `secrets/bouncer_key`, without a line break at the end, and the same config key in `traefik.yml`.
+3. In `traefik.yml`, set the email addresses for certificates. See [DNS providers](#dns-providers) below.
+4. Check that `lan-only` in `traefik/dynamic/middlewares.yml` matches your networks.
+5. Start it:
+
+   ```
+   docker compose up -d --build
+   ```
+
+6. Open `https://<GATE_HOSTNAME>`, enter the setup code from `.env` and create the first administrator.
+
+To try it next to another proxy, set `HTTP_PORT` and `HTTPS_PORT` in `.env`.
+
+## DNS providers
+
+Two Let's Encrypt resolvers are set up. You pick one per host.
+
+| Resolver | Use it for |
+|---|---|
+| `le` (DNS challenge) | Domains at Loopia, LAN-only hosts and wildcards. Needs `LOOPIA_API_USER` and `LOOPIA_API_PASSWORD` in `.env`. |
+| `le-http` (HTTP challenge) | Public hosts whose DNS is somewhere without API support, such as Network Solutions. Port 80 must be reachable from the internet. |
+
+A domain at Network Solutions can use `le` as well, which it needs for wildcards and LAN-only hosts. Add a CNAME there once per hostname, pointing to a name in a zone you have at Loopia:
+
+```
+_acme-challenge.app.example.com.  CNAME  app-example-com.acme.example.net.
+```
+
+For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Another DNS provider works by changing `provider` in `traefik.yml` and the variables in `compose.yaml`; see the [list](https://go-acme.github.io/lego/dns/). The admin page itself uses `le`.
+
+## Operate
+
+- **Back up** the volumes `db`, `gate-keys` and `acme`, and the `deploy` folder. Without `gate-keys`, uploaded private keys can't be read.
+- **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
+- **If the admin page is unreachable**, check `traefik/dynamic/gate.yml`. It doesn't depend on Sockless Gate.
+- **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.
+
+## Develop
+
+`dotnet build` and `dotnet test`, with the .NET 11 SDK and Docker. The design is in [docs/DESIGN.md](docs/DESIGN.md).
+
+## Licence
+
+MIT. The fonts in `wwwroot/fonts` are under the SIL Open Font License, and the icons are [Heroicons](https://heroicons.com) (MIT).

@@ -1,0 +1,231 @@
+using System.Text.Json;
+using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Hosts;
+using Sockless.Gate.Features.TraefikConfig;
+
+namespace Sockless.Gate.Tests;
+
+public class RoutingTests
+{
+    private static readonly RoutingLimits Limits = new(
+        [new() { Name = "le", Label = "Let's Encrypt", Wildcard = true }, new() { Name = "corp", Label = "Company CA" }],
+        ["gate.example.com"], ["gate", "traefik"]);
+
+    private static readonly AccessPolicy Public = new() { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public };
+    private static readonly AccessPolicy Lan = new() { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly };
+    private static readonly AccessPolicy Nordic = new() { Name = "Nordic", Kind = AccessKind.AllowCountries, Countries = ["DK", "SE"] };
+    private static readonly AccessPolicy Blocked = new() { Name = "Blocked", Kind = AccessKind.BlockCountries, Countries = ["KP"] };
+
+    private static ProxyHost Host(string hostname = "wiki.example.com", AccessPolicy? policy = null) => new()
+    {
+        Id = new("11111111-0000-0000-0000-000000000000"), Name = "Wiki", Hostnames = [hostname], BackendUrl = "http://192.0.2.40:8080",
+        AccessPolicyId = (policy ?? Public).Id, AcmeResolver = "le",
+    };
+
+    private static RoutingState State(params ProxyHost[] hosts) => new() { Hosts = [.. hosts], Policies = [Public, Lan, Nordic, Blocked] };
+
+    private static string[] Problems(ProxyHost host) => [.. State(host).Validate(Limits).Select(v => v.Message)];
+
+    [Fact]
+    public void Generates_the_documented_structure()
+    {
+        var host = Host(policy: Nordic);
+        host.Routes.Add(new()
+        {
+            Id = new("22222222-0000-0000-0000-000000000000"), HostId = host.Id, PathPrefix = "/admin", BackendUrl = "https://192.0.2.41:8443",
+            SkipBackendTlsVerify = true, StripPrefix = true, AccessPolicyId = Lan.Id,
+        });
+
+        var actual = JsonSerializer.SerializeToNode(TraefikConfigGenerator.Generate(State(host)), GetConfig.Json)!;
+
+        // Compared as normalised JSON, so a difference shows up as a readable line.
+        var expected = System.Text.Json.Nodes.JsonNode.Parse("""
+            {
+              "http": {
+                "routers": {
+                  "wiki-example-com-11111111": {
+                    "rule": "Host(`wiki.example.com`)",
+                    "entryPoints": ["websecure"],
+                    "service": "wiki-example-com-11111111",
+                    "middlewares": ["geo-enrich@file", "geo-allow-dk-se", "waf@file", "secure-headers@file"],
+                    "tls": { "certResolver": "le" }
+                  },
+                  "wiki-example-com-11111111-22222222": {
+                    "rule": "(Host(`wiki.example.com`)) && (Path(`/admin`) || PathPrefix(`/admin/`))",
+                    "entryPoints": ["websecure"],
+                    "service": "wiki-example-com-11111111-22222222",
+                    "middlewares": ["lan-only@file", "waf@file", "secure-headers@file", "wiki-example-com-11111111-22222222-strip"],
+                    "tls": { "certResolver": "le" }
+                  }
+                },
+                "services": {
+                  "wiki-example-com-11111111": { "loadBalancer": { "servers": [{ "url": "http://192.0.2.40:8080" }] } },
+                  "wiki-example-com-11111111-22222222": {
+                    "loadBalancer": { "servers": [{ "url": "https://192.0.2.41:8443" }], "serversTransport": "gate-skip-verify" }
+                  }
+                },
+                "middlewares": {
+                  "gate-compress": { "compress": { "encodings": ["zstd", "br", "gzip"] } },
+                  "geo-allow-dk-se": {
+                    "plugin": {
+                      "geoblock": {
+                        "mode": "block",
+                        "countryHeader": "X-IPCountry",
+                        "logStatusDetailHeader": "X-Geoblock-Decision",
+                        "ipHeaders": ["x-real-ip"],
+                        "allowPrivate": true,
+                        "banIfError": true,
+                        "defaultAllow": false,
+                        "allowedCountries": ["DK", "SE"]
+                      }
+                    }
+                  },
+                  "wiki-example-com-11111111-22222222-strip": { "stripPrefix": { "prefixes": ["/admin"] } }
+                },
+                "serversTransports": { "gate-skip-verify": { "insecureSkipVerify": true } }
+              }
+            }
+            """)!;
+        var indented = new JsonSerializerOptions(GetConfig.Json) { WriteIndented = true };
+        Assert.Equal(expected.ToJsonString(indented), actual.ToJsonString(indented));
+    }
+
+    [Fact]
+    public void Identical_geo_rules_share_one_middleware_and_follow_the_lookup()
+    {
+        var copy = new AccessPolicy { Name = "Copy", Kind = AccessKind.AllowCountries, Countries = ["DK", "SE"] };
+        var second = new ProxyHost { Name = "b", Hostnames = ["b.example.com"], BackendUrl = "http://192.0.2.1", AccessPolicyId = copy.Id, AcmeResolver = "le" };
+        var state = State(Host(policy: Nordic), second);
+        state.Policies.Add(copy);
+
+        var http = TraefikConfigGenerator.Generate(state).Http;
+
+        Assert.Single(http.Middlewares.Keys, k => k.StartsWith("geo-"));
+        Assert.All(http.Routers!.Values, r => Assert.Equal([TraefikConfigGenerator.GeoEnrich, "geo-allow-dk-se"], r.Middlewares[..2]));
+    }
+
+    [Fact]
+    public void Block_lists_let_other_countries_through()
+    {
+        var geo = TraefikConfigGenerator.Generate(State(Host(policy: Blocked))).Http.Middlewares["geo-block-kp"].Plugin!.Geoblock;
+        Assert.True(geo.DefaultAllow);
+        Assert.Equal(["KP"], geo.BlockedCountries!);
+        Assert.Null(geo.AllowedCountries);
+    }
+
+    [Fact]
+    public void Disabled_hosts_are_left_out_but_the_document_is_never_empty()
+    {
+        var host = Host();
+        host.Enabled = false;
+        var http = TraefikConfigGenerator.Generate(State(host)).Http;
+        Assert.Null(http.Routers);
+        Assert.NotEmpty(http.Middlewares);
+    }
+
+    [Fact]
+    public void Wildcard_and_uploaded_certificates_set_tls_explicitly()
+    {
+        var host = Host("a.example.com");
+        host.Hostnames.Add("b.example.com");
+        host.AcmeWildcard = true;
+        RouterTls Tls() => TraefikConfigGenerator.Generate(State(host)).Http.Routers!.Values.Single().Tls;
+        Assert.Equal(["*.example.com"], Tls().Domains!.Select(d => d.Main));
+
+        host.CertificateSource = CertificateSource.Uploaded;
+        Assert.Equal("{}", JsonSerializer.Serialize(Tls(), GetConfig.Json));
+    }
+
+    [Fact]
+    public void The_waf_is_required_unless_access_is_lan_only()
+    {
+        var host = Host();
+        host.WafEnabled = false;
+        Assert.Contains(Problems(host), p => p.Contains("WAF"));
+
+        host.AccessPolicyId = Lan.Id;
+        Assert.Empty(Problems(host));
+
+        // A route may not open up a host that runs without the WAF.
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/public", BackendUrl = "http://192.0.2.1", AccessPolicyId = Public.Id });
+        Assert.Contains(Problems(host), p => p.Contains("WAF"));
+    }
+
+    [Fact]
+    public void The_final_check_rejects_unprotected_routers()
+    {
+        var document = TraefikConfigGenerator.Generate(State(Host()));
+        var (name, router) = document.Http.Routers!.Single();
+        document.Http.Routers![name] = router with { Middlewares = [TraefikConfigGenerator.GeoEnrich, "missing"] };
+
+        var problems = TraefikConfigGenerator.Check(document);
+        Assert.Contains(problems, p => p.Contains("neither the WAF"));
+        Assert.Contains(problems, p => p.Contains("unknown middleware missing"));
+    }
+
+    [Theory]
+    [InlineData("example")]
+    [InlineData("*.example.com")]
+    [InlineData("a`) || Host(`evil.example.com")]
+    [InlineData("192.0.2.1")]
+    [InlineData("gate.example.com")]
+    [InlineData("wiki.example.com\n")]
+    public void Bad_hostnames_are_rejected(string hostname) => Assert.NotEmpty(Problems(Host(hostname)));
+
+    [Theory]
+    [InlineData("ftp://192.0.2.1")]
+    [InlineData("http://user:pass@192.0.2.1")]
+    [InlineData("http://192.0.2.1/path")]
+    [InlineData("http://gate:8080")]
+    [InlineData("http://TRAEFIK:8081")]
+    [InlineData("http://127.0.0.1:8080")]
+    [InlineData("http://localhost")]
+    [InlineData("http://0.0.0.0")]
+    [InlineData("nonsense")]
+    public void Bad_backends_are_rejected(string url)
+    {
+        var host = Host();
+        host.BackendUrl = url;
+        Assert.NotEmpty(Problems(host));
+    }
+
+    [Theory]
+    [InlineData("/")]
+    [InlineData("/api/")]
+    [InlineData("api")]
+    [InlineData("/a`)")]
+    public void Bad_paths_are_rejected(string path)
+    {
+        var host = Host();
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = path, BackendUrl = "http://192.0.2.1" });
+        Assert.NotEmpty(Problems(host));
+    }
+
+    [Fact]
+    public void A_hostname_belongs_to_one_host()
+    {
+        var second = new ProxyHost { Name = "b", Hostnames = ["b.example.com", "wiki.example.com"], BackendUrl = "http://192.0.2.1", AcmeResolver = "le" };
+        Assert.Equal(2, State(Host(), second).Validate(Limits).Count(v => v.Message.Contains("more than once")));
+    }
+
+    [Fact]
+    public void Wildcards_need_a_dns_resolver()
+    {
+        var host = Host();
+        (host.AcmeResolver, host.AcmeWildcard) = ("corp", true);
+        Assert.Contains(Problems(host), p => p.Contains("wildcard"));
+    }
+
+    [Theory]
+    [InlineData("*.example.com", "a.example.com", true)]
+    [InlineData("*.example.com", "a.b.example.com", false)]
+    [InlineData("*.example.com", "example.com", false)]
+    [InlineData("Example.com", "example.com", true)]
+    public void Certificate_names_match_like_in_browsers(string pattern, string hostname, bool expected) =>
+        Assert.Equal(expected, Certificate.DnsNameMatches(pattern, hostname));
+
+    [Fact]
+    public void Hostnames_are_tidied_up() =>
+        Assert.Equal(["wiki.example.com", "b.example.com", "xn--bcher-kva.example.com"],
+            HostInput.ParseHostnames("https://Wiki.example.com/start\nb.example.com., Bücher.example.com b.example.com"));
+}

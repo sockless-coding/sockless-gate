@@ -1,0 +1,77 @@
+@page "/hosts/{id:guid}"
+@model GetHostModel
+@using Sockless.Gate.Features.Hosts
+@{
+    var host = Model.Host;
+    var policy = Model.State.Policy(host.AccessPolicyId)!;
+    var manage = User.Can(Capabilities.ManageHosts);
+    ViewData["Title"] = host.Name; ViewData["Section"] = "Hosts";
+    string OnOff(bool on) => on ? "On" : "Off";
+}
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / @host.Name</p>
+<div class="page-header">
+    <div>
+        <h1>@host.Name</h1>
+        <p><span class="badge @Model.Status.Tone">@Model.Status.Label</span> @Model.Status.Detail</p>
+    </div>
+    @if (manage)
+    {
+        <div class="actions"><a class="btn" href="/hosts/@host.Id/edit">Edit host</a><a class="btn danger" href="/hosts/@host.Id/delete">Delete host</a></div>
+    }
+</div>
+<section class="card">
+    <h2>Site</h2>
+    <dl>
+        <dt>Hostnames</dt><dd>@foreach (var name in host.Hostnames) { <div><a class="mono" href="https://@name" target="_blank" rel="noopener">@name</a></div> }</dd>
+        <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
+        <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
+        <dt>Firewall</dt><dd>@OnOff(host.WafEnabled)</dd>
+        <dt>Security headers</dt><dd>@OnOff(host.SecureHeaders)</dd>
+        <dt>Compression</dt><dd>@OnOff(host.Compress)</dd>
+    </dl>
+</section>
+<section class="card">
+    <h2>Certificate</h2>
+    @if (Model.Competing.Count > 0)
+    {
+        <p class="callout warning">The uploaded certificate '@Model.Competing[0].Name' also covers this host. Traefik chooses by name across all hosts, so it may serve that one instead@(host.CertificateSource == CertificateSource.Acme ? ", and it won't request an automatic one" : "").</p>
+    }
+    <dl>
+        <dt>Chosen</dt>
+        <dd>@(Model.Uploaded is { } uploaded ? $"{uploaded.Name} (uploaded, expires {uploaded.NotAfter:yyyy-MM-dd})" : $"Automatic from {host.AcmeResolver}{(host.AcmeWildcard ? ", wildcard" : "")}")</dd>
+        <dt>Served now</dt>
+        <dd>
+            @if (Model.Served is not { } served) { <text>@(host.Enabled ? "Traefik could not be reached." : "Nothing, the host is turned off.")</text> }
+            else
+            {
+                <text>@served.Subject, issued by @served.Issuer, expires @served.NotAfter.ToString("yyyy-MM-dd")</text>
+                @if (served.Subject == "TRAEFIK DEFAULT CERT") { <span class="badge warning">Waiting for a certificate…</span> }
+                else if (Model.Uploaded is { } expected && expected.Thumbprint != served.Thumbprint) { <span class="badge warning">Not the chosen one</span> }
+            }
+        </dd>
+    </dl>
+</section>
+<section class="card">
+    <div class="card-header"><h2>Path routes</h2>@if (manage) { <a class="btn" href="/hosts/@host.Id/routes/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add route</a> }</div>
+    @if (host.Routes.Count == 0)
+    {
+        <p class="secondary">Every path goes to the backend above. Add a route to send one path somewhere else, or to limit who can reach it.</p>
+    }
+    else
+    {
+        <table>
+            <thead><tr><th>Path</th><th>Backend</th><th>Access</th>@if (manage) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var route in host.Routes)
+            {
+                <tr>
+                    <td class="mono">@route.PathPrefix@if (route.StripPrefix) { <div class="secondary">prefix removed</div> }</td>
+                    <td class="mono">@route.BackendUrl</td>
+                    <td>@(route.AccessPolicyId is { } id ? Model.State.Policy(id)!.Name : $"Same as host ({policy.Name})")</td>
+                    @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@host.Id/routes/@route.Id" aria-label="Edit route @route.PathPrefix">Edit</a></td> }
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>

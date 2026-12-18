@@ -1,0 +1,33 @@
+# Shared middlewares. They live here so they survive an outage of Sockless Gate, and because the WAF needs a key.
+# Generated routes refer to them by these names, so don't rename them.
+http:
+  middlewares:
+    waf:
+      plugin:
+        bouncer:
+          enabled: true
+          crowdsecMode: stream
+          crowdsecLapiScheme: http
+          crowdsecLapiHost: crowdsec:8080
+          crowdsecLapiKeyFile: /run/secrets/bouncer_key
+          crowdsecAppsecEnabled: true
+          crowdsecAppsecHost: crowdsec:7422
+          crowdsecAppsecUnreachableBlock: true   # fail closed; see Open in docs/DESIGN.md
+          remediationHeadersCustomName: X-Gate-Remediation
+
+    # Looks up the country and never blocks. The geo policies made in Sockless Gate run after this one and block.
+    geo-enrich:
+      plugin:
+        geoblock:
+          mode: enrich
+          countryHeader: X-IPCountry
+          ipHeaders: [x-real-ip]
+          databaseAutoUpdateDir: /data/geoblock
+
+    lan-only:
+      ipAllowList: { sourceRange: ["192.168.0.0/16", "10.0.0.0/8"] }
+
+    secure-headers:
+      headers:
+        stsSeconds: 300          # raise to 31536000 once every host works on HTTPS
+        contentTypeNosniff: true

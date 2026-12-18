@@ -1,0 +1,103 @@
+name: sockless-gate
+
+services:
+  # Prepares the certificate volume once: gate must be able to write to it, and Docker can't create the mount point
+  # for "static" inside a read-only volume. Uses Traefik's image so that Traefik never waits for gate.
+  prepare:
+    image: traefik:v3.7.23
+    entrypoint: ["sh", "-c", "mkdir -p /certificates/static && chown 1654:1654 /certificates"]
+    network_mode: none
+    volumes: [certificates:/certificates]
+
+  traefik:
+    image: traefik:v3.7.23
+    restart: unless-stopped
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    environment:
+      # For the DNS challenge at Loopia. Other providers need other names: https://go-acme.github.io/lego/dns/
+      LOOPIA_API_USER: ${LOOPIA_API_USER:-}
+      LOOPIA_API_PASSWORD: ${LOOPIA_API_PASSWORD:-}
+      GATE_HOSTNAME: ${GATE_HOSTNAME:?}
+    volumes:
+      - ./traefik/traefik.yml:/etc/traefik/traefik.yml:ro
+      # Traefik reads subdirectories but only watches the top one, so the part that changes at runtime is on top.
+      # After editing ./traefik/dynamic, reload with: docker compose kill -s HUP traefik
+      - certificates:/etc/traefik/dynamic:ro        # uploaded certificates, written by gate
+      - ./traefik/dynamic:/etc/traefik/dynamic/static:ro
+      - ./secrets/bouncer_key:/run/secrets/bouncer_key:ro
+      - acme:/acme
+      - geoblock:/data/geoblock
+      - traefik-logs:/var/log/traefik
+    depends_on:
+      prepare: { condition: service_completed_successfully }
+    networks: [edge, control]
+
+  crowdsec:
+    image: crowdsecurity/crowdsec:v1.8.3
+    restart: unless-stopped
+    environment:
+      COLLECTIONS: crowdsecurity/traefik crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+      BOUNCER_KEY_traefik: ${CROWDSEC_BOUNCER_KEY:?}   # same value as secrets/bouncer_key
+    volumes:
+      - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - crowdsec-config:/etc/crowdsec
+      - crowdsec-data:/var/lib/crowdsec/data
+      - traefik-logs:/var/log/traefik:ro
+    networks: [edge, control]                # edge gives it outbound access for hub updates
+
+  gate:
+    image: ghcr.io/sockless-coding/sockless-gate:latest
+    build: { context: .., dockerfile: deploy/Dockerfile }
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    environment:
+      # Requests for any other name are refused, so a generated route can never expose this app.
+      AllowedHosts: ${GATE_HOSTNAME:?};gate;localhost
+      ConnectionStrings__Gate: Host=db;Database=gate;Username=gate;Password=${DB_PASSWORD:?}
+      Gate__TraefikConfigKey: ${TRAEFIK_CONFIG_KEY:?}
+      Gate__SetupCode: ${GATE_SETUP_CODE:-}
+      Gate__KeysPath: /keys
+      Gate__CertificatesPath: /certificates
+      Gate__ReservedHostnames__0: ${GATE_HOSTNAME:?}
+      # One entry per resolver in traefik.yml. Wildcard needs the DNS challenge.
+      Gate__CertResolvers__0__Name: le
+      Gate__CertResolvers__0__Label: Let's Encrypt
+      Gate__CertResolvers__0__Wildcard: "true"
+      Gate__CertResolvers__1__Name: le-http
+      Gate__CertResolvers__1__Label: Let's Encrypt (HTTP challenge)
+    volumes:
+      - gate-keys:/keys                      # Data Protection keys, also needed to read stored certificates
+      - certificates:/certificates
+    depends_on:
+      db: { condition: service_started }
+      prepare: { condition: service_completed_successfully }
+    networks: [control, data]
+
+  db:
+    image: postgres:18
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: gate
+      POSTGRES_USER: gate
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - db:/var/lib/postgresql
+    networks: [data]
+
+networks:
+  edge: {}
+  control: { internal: true }
+  data: { internal: true }
+
+volumes:
+  acme: {}
+  certificates: {}
+  geoblock: {}
+  traefik-logs: {}
+  crowdsec-config: {}
+  crowdsec-data: {}
+  gate-keys: {}
+  db: {}

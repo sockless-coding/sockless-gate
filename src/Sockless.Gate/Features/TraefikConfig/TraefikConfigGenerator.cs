@@ -1,0 +1,128 @@
+using Sockless.Gate.Domain;
+
+namespace Sockless.Gate.Features.TraefikConfig;
+
+public static class TraefikConfigGenerator
+{
+    // Defined in deploy/traefik/dynamic/middlewares.yml, so they survive a Gate outage.
+    public const string Waf = "waf@file";
+    public const string LanOnly = "lan-only@file";
+    public const string GeoEnrich = "geo-enrich@file";
+    public const string SecureHeaders = "secure-headers@file";
+    public static readonly string[] FileMiddlewares = [Waf, LanOnly, GeoEnrich, SecureHeaders];
+
+    private const string CompressName = "gate-compress";
+    private const string InsecureTransport = "gate-skip-verify";
+
+    public static TraefikDocument Generate(RoutingState state)
+    {
+        SortedDictionary<string, Router> routers = new(StringComparer.Ordinal);
+        SortedDictionary<string, Service> services = new(StringComparer.Ordinal);
+        SortedDictionary<string, Middleware> middlewares = new(StringComparer.Ordinal)
+        {
+            // Always present, so the document is never empty, not even after the last host is removed.
+            [CompressName] = new(Compress: new(["zstd", "br", "gzip"])),
+        };
+        var skipVerify = false;
+
+        foreach (var host in state.Hosts.Where(h => h.Enabled))
+        {
+            var hostRule = string.Join(" || ", host.Hostnames.Select(name => $"Host(`{name}`)"));
+            AddRouter(host.RouterName, hostRule, host.BackendUrl, host.SkipBackendTlsVerify, host, host.AccessPolicyId, strip: null);
+
+            foreach (var route in host.Routes)
+            {
+                // A path must not match its neighbours: /api should cover /api and /api/x, but not /apix.
+                var path = route.PathPrefix;
+                AddRouter(route.RouterName(host), $"({hostRule}) && (Path(`{path}`) || PathPrefix(`{path}/`))", route.BackendUrl,
+                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.StripPrefix ? path : null);
+            }
+        }
+
+        return new(new(
+            routers.Count > 0 ? routers : null,
+            services.Count > 0 ? services : null,
+            middlewares,
+            skipVerify ? new() { [InsecureTransport] = new(true) } : null));
+
+        void AddRouter(string name, string rule, string backend, bool insecureBackend, ProxyHost host, Guid policyId, string? strip)
+        {
+            List<string> chain = [];
+            var policy = state.Policy(policyId) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing access policy.");
+
+            if (policy.Kind == AccessKind.LanOnly)
+            {
+                chain.Add(LanOnly);
+            }
+            else
+            {
+                chain.Add(GeoEnrich);
+                if (policy.IsGeo)
+                {
+                    // One middleware per distinct rule, so identical policies share an instance. It must follow GeoEnrich.
+                    var geo = GeoName(policy);
+                    middlewares.TryAdd(geo, GeoMiddleware(policy));
+                    chain.Add(geo);
+                }
+            }
+
+            if (host.WafEnabled) chain.Add(Waf);
+            if (host.SecureHeaders) chain.Add(SecureHeaders);
+            if (host.Compress) chain.Add(CompressName);
+            if (strip is not null)
+            {
+                middlewares[$"{name}-strip"] = new(StripPrefix: new([strip]));
+                chain.Add($"{name}-strip");
+            }
+
+            skipVerify |= insecureBackend;
+            services[name] = new(new([new(backend.TrimEnd('/'))], insecureBackend ? InsecureTransport : null));
+            routers[name] = new(rule, ["websecure"], name, [.. chain], Tls(host));
+        }
+    }
+
+    /// <summary>Always explicit. An uploaded certificate needs an empty section; Traefik then selects it by server name.</summary>
+    private static RouterTls Tls(ProxyHost host)
+    {
+        if (host.CertificateSource == CertificateSource.Uploaded)
+            return new();
+        if (!host.AcmeWildcard)
+            return new(host.AcmeResolver);
+
+        var wildcards = host.Hostnames.Select(name => $"*.{name[(name.IndexOf('.') + 1)..]}").Distinct();
+        return new(host.AcmeResolver, [.. wildcards.Select(w => new TlsDomain(w))]);
+    }
+
+    private static string GeoName(AccessPolicy policy) =>
+        $"geo-{(policy.Kind == AccessKind.AllowCountries ? "allow" : "block")}-{string.Join('-', policy.Countries).ToLowerInvariant()}";
+
+    private static Middleware GeoMiddleware(AccessPolicy policy)
+    {
+        var allow = policy.Kind == AccessKind.AllowCountries;
+        string[] countries = [.. policy.Countries];
+        return new(Plugin: new(new(
+            Mode: "block", CountryHeader: "X-IPCountry", LogStatusDetailHeader: "X-Geoblock-Decision", IpHeaders: ["x-real-ip"],
+            AllowPrivate: true, BanIfError: true, DefaultAllow: !allow,
+            AllowedCountries: allow ? countries : null, BlockedCountries: allow ? null : countries)));
+    }
+
+    /// <summary>Last check before anything is served. It looks only at the result, so it also catches generator bugs.</summary>
+    public static List<string> Check(TraefikDocument document)
+    {
+        var problems = new List<string>();
+        var http = document.Http;
+        foreach (var (name, router) in http.Routers ?? [])
+        {
+            if (!router.Middlewares.Contains(Waf) && !router.Middlewares.Contains(LanOnly))
+                problems.Add($"Router {name} has neither the WAF nor the LAN-only middleware.");
+            foreach (var middleware in router.Middlewares.Where(m => !FileMiddlewares.Contains(m) && !http.Middlewares.ContainsKey(m)))
+                problems.Add($"Router {name} uses the unknown middleware {middleware}.");
+            if (http.Services?.ContainsKey(router.Service) != true)
+                problems.Add($"Router {name} uses the unknown service {router.Service}.");
+        }
+
+        foreach (var rule in (http.Routers ?? []).GroupBy(r => r.Value.Rule).Where(g => g.Count() > 1))
+            problems.Add($"Several routers share the rule {rule.Key}.");
+        return problems;
+    }
+}

@@ -1,0 +1,27 @@
+@page "/users"
+@model ListUsersModel
+@using Sockless.Gate.Features.Users
+@{ ViewData["Title"] = "Users"; ViewData["Section"] = "Users"; }
+<div class="page-header">
+    <div><h1>Users</h1><p>Who can sign in to Sockless Gate, and what they may do.</p></div>
+    <a class="btn" href="/users/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add user</a>
+</div>
+<div class="table-card">
+    <table>
+        <thead><tr><th>User</th><th>Role</th><th>Status</th><th class="row-actions">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var user in Model.Users)
+        {
+            <tr>
+                <td>@user.UserName</td><td>@user.Role</td>
+                <td>
+                    @if (!user.Enabled) { <span class="badge">Disabled</span> }
+                    else if (user.LockoutEnd > DateTimeOffset.UtcNow) { <span class="badge warning">Locked after failed sign-ins</span> }
+                    else { <span class="badge success">Enabled</span> }
+                </td>
+                <td class="row-actions"><a class="btn" href="/users/@user.Id" aria-label="Edit @user.UserName">Edit</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

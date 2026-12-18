@@ -1,0 +1,341 @@
+using System.Net;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.RazorPages.Infrastructure;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.AspNetCore.StaticAssets;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Sockless.Gate.Common;
+using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Certificates;
+
+namespace Sockless.Gate.Tests;
+
+/// <summary>Runs the real app against PostgreSQL. Every test has its own app and database.</summary>
+public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
+{
+    private readonly GateApp _app = new(postgres.NewDatabase());
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    private static string[] Rules(JsonElement config) =>
+        config.GetProperty("http").TryGetProperty("routers", out var routers)
+            ? [.. routers.EnumerateObject().Select(r => r.Value.GetProperty("rule").GetString()!)] : [];
+
+    private async Task<JsonElement> ConfigAsync()
+    {
+        var response = await _app.GetConfigAsync();
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        return JsonDocument.Parse(await response.Content.ReadAsStringAsync(Ct)).RootElement;
+    }
+
+    private async Task<T> QueryAsync<T>(Func<GateDbContext, Task<T>> query)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<GateDbContext>());
+    }
+
+    // ---- Authorization ----
+
+    [Fact]
+    public async Task Only_the_listed_endpoints_are_anonymous()
+    {
+        await _app.ReadyAsync();
+        var loader = _app.Services.GetRequiredService<PageLoader>();
+        var open = new SortedSet<string>(StringComparer.Ordinal);
+        foreach (var endpoint in _app.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>())
+        {
+            // Static files are public: the sign-in page needs its styles, fonts and icons.
+            if (endpoint.Metadata.GetMetadata<StaticAssetDescriptor>() is not null)
+                continue;
+
+            // Pages are compiled on first use, and only then carry the attributes of their page model.
+            var anonymous = endpoint.Metadata.GetMetadata<PageActionDescriptor>() is { } page
+                ? (await loader.LoadAsync(page, endpoint.Metadata)).EndpointMetadata!.OfType<IAllowAnonymous>().Any()
+                : endpoint.Metadata.GetMetadata<IAllowAnonymous>() is not null;
+            if (anonymous)
+                open.Add(endpoint.RoutePattern.RawText!.TrimStart('/'));
+        }
+
+        Assert.Equal(["health", "setup", "sign-in", "traefik/config"], open);
+    }
+
+    [Fact]
+    public async Task Signed_out_visitors_are_sent_to_sign_in()
+    {
+        await _app.ReadyAsync();
+        var browser = _app.Browser();
+        foreach (var url in (string[])["/", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/audit", "/account/password"])
+        {
+            var response = await browser.GetAsync(url, Ct);
+            Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
+        }
+    }
+
+    [Fact]
+    public async Task Roles_limit_pages_and_posts()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var host = await admin.AddHostAsync("wiki.example.com");
+        await admin.SubmitAsync("/certificates/new", [], files: [("c.pfx", TestCertificate.Issue(["spare.example.com"]).Pfx(""))]);
+        var certificate = await QueryAsync(db => db.Certificates.Select(c => c.Id).SingleAsync(Ct));
+
+        string[] everyone = ["/hosts", host, "/policies", "/certificates", "/account/password"];
+        string[] operators = ["/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
+        string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/audit"];
+
+        await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
+        await ExpectAsync(@operator, [.. everyone, .. operators], admins);
+        await ExpectAsync(admin, [.. everyone, .. operators, .. admins], []);
+
+        // Buttons a role can't use are not shown either.
+        Assert.DoesNotContain("/hosts/new", await viewer.GetStringAsync("/hosts", Ct));
+
+        static async Task ExpectAsync(HttpClient browser, string[] allowed, string[] denied)
+        {
+            foreach (var url in allowed)
+                Assert.Equal((url, HttpStatusCode.OK), (url, (await browser.GetAsync(url, Ct)).StatusCode));
+            foreach (var url in denied)
+            {
+                Assert.Equal((url, "/access-denied"), (url, (await browser.GetAsync(url, Ct)).Headers.Location?.AbsolutePath));
+                Assert.Equal((url, "/access-denied"), (url, (await browser.PostAsync(url, null, Ct)).Headers.Location?.AbsolutePath));
+            }
+        }
+    }
+
+    [Fact]
+    public async Task Posts_without_an_antiforgery_token_are_refused()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var response = await @operator.PostAsync("/hosts/new", new FormUrlEncodedContent(BrowserExtensions.HostFields("wiki.example.com")), Ct);
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task Until_the_database_is_up_pages_say_so_and_config_is_an_error()
+    {
+        await using var app = new GateApp("Host=127.0.0.1;Port=9;Database=gate;Username=gate;Password=none;Timeout=1");
+        var page = await app.Browser().GetAsync("/sign-in", Ct);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, page.StatusCode);
+        Assert.Contains("waiting for its database", await page.TextAsync());
+
+        using var poll = new HttpRequestMessage(HttpMethod.Get, "/traefik/config") { Headers = { { "X-Gate-Key", GateApp.ConfigKey } } };
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await app.Browser().SendAsync(poll, Ct)).StatusCode);
+    }
+
+    // ---- Accounts ----
+
+    [Fact]
+    public async Task Setup_creates_one_admin_and_then_disappears()
+    {
+        await _app.ReadyAsync();
+        var browser = _app.Browser();
+        Assert.Equal("/setup", (await browser.GetAsync("/sign-in", Ct)).Headers.Location?.ToString());
+
+        Dictionary<string, string> fields = new() { ["Input.Code"] = "wrong", ["Input.UserName"] = "first", ["Input.Password"] = GateApp.Password };
+        Assert.Contains("does not match", await (await browser.SubmitAsync("/setup", fields)).TextAsync());
+
+        fields["Input.Code"] = GateApp.SetupCode;
+        Assert.Equal("/hosts", (await browser.SubmitAsync("/setup", fields)).Headers.Location?.ToString());
+        Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/users", Ct)).StatusCode);
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.Browser().GetAsync("/setup", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task Accounts_lock_after_repeated_failures()
+    {
+        await _app.SignedInAsync(Role.Admin, "target");
+        var browser = _app.Browser();
+        for (var i = 0; i < 5; i++)
+            await browser.SubmitAsync("/sign-in", new() { ["Input.UserName"] = "target", ["Input.Password"] = "wrong" });
+
+        var response = await browser.SubmitAsync("/sign-in", new() { ["Input.UserName"] = "target", ["Input.Password"] = GateApp.Password });
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.Contains("locked", await response.TextAsync());
+    }
+
+    [Fact]
+    public async Task The_last_admin_stays_and_disabling_ends_sessions()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin, "boss");
+        var @operator = await _app.SignedInAsync(Role.Operator, "helper");
+        var ids = await QueryAsync(db => db.Users.ToDictionaryAsync(u => u.UserName!, u => u.Id, Ct));
+
+        var demote = await admin.SubmitAsync($"/users/{ids["boss"]}", new() { ["Input.UserName"] = "boss", ["Input.Role"] = "Viewer", ["Input.Enabled"] = "true" });
+        Assert.Contains("last active Admin", await demote.TextAsync());
+
+        var disable = await admin.SubmitAsync($"/users/{ids["helper"]}", new() { ["Input.UserName"] = "helper", ["Input.Role"] = "Operator", ["Input.Enabled"] = "false" });
+        Assert.Equal(HttpStatusCode.Redirect, disable.StatusCode);
+        Assert.Equal("/sign-in", (await @operator.GetAsync("/hosts", Ct)).Headers.Location?.AbsolutePath);
+
+        var again = await _app.Browser().SubmitAsync("/sign-in", new() { ["Input.UserName"] = "helper", ["Input.Password"] = GateApp.Password });
+        Assert.Equal(HttpStatusCode.OK, again.StatusCode);
+    }
+
+    // ---- Config endpoint ----
+
+    [Fact]
+    public async Task Config_needs_the_key_and_is_an_error_until_there_is_something_to_serve()
+    {
+        Assert.Equal(HttpStatusCode.Unauthorized, (await _app.GetConfigAsync("wrong")).StatusCode);
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _app.GetConfigAsync()).StatusCode);
+    }
+
+    [Fact]
+    public async Task Config_follows_hosts_until_the_last_one_is_deleted()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var wiki = await @operator.AddHostAsync("wiki.example.com");
+        Assert.Equal(["Host(`wiki.example.com`)"], Rules(await ConfigAsync()));
+
+        await @operator.SubmitAsync($"{wiki}/delete", []);
+        Assert.Empty(Rules(await ConfigAsync())); // removed on purpose, so this is a valid answer
+
+        var actions = await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("host.")).OrderBy(a => a.Id).Select(a => a.Action).ToListAsync(Ct));
+        Assert.Equal(["host.created", "host.deleted"], actions);
+    }
+
+    [Fact]
+    public async Task Config_is_an_error_when_stored_data_breaks_a_rule()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        await QueryAsync(db => db.Hosts.ExecuteUpdateAsync(s => s.SetProperty(h => h.WafEnabled, false), Ct));
+
+        var response = await _app.GetConfigAsync();
+        Assert.Equal(HttpStatusCode.InternalServerError, response.StatusCode);
+        Assert.Empty(await response.Content.ReadAsStringAsync(Ct));
+    }
+
+    [Fact]
+    public async Task Config_is_an_error_when_the_database_is_gone()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        await QueryAsync(db => db.Database.EnsureDeletedAsync(Ct));
+        Assert.Equal(HttpStatusCode.ServiceUnavailable, (await _app.GetConfigAsync()).StatusCode);
+    }
+
+    // ---- Hosts, routes, policies ----
+
+    [Fact]
+    public async Task Invalid_hosts_are_not_saved_and_the_form_explains_why()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var fields = BrowserExtensions.HostFields("wiki.example.com");
+        fields["Input.WafEnabled"] = "false";
+        Assert.Contains("The WAF can only be turned off", await (await @operator.SubmitAsync("/hosts/new", fields)).TextAsync());
+        Assert.Equal(0, await QueryAsync(db => db.Hosts.CountAsync(Ct)));
+
+        await @operator.AddHostAsync("wiki.example.com");
+        Assert.Contains("used more than once", await (await @operator.SubmitAsync("/hosts/new", BrowserExtensions.HostFields("WIKI.example.com"))).TextAsync());
+        Assert.Equal(1, await QueryAsync(db => db.Hosts.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task Hosts_can_be_changed_and_get_path_routes_and_geo_policies()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var host = await admin.AddHostAsync("wiki.example.com");
+
+        await admin.SubmitAsync("/policies/new", new() { ["Input.Name"] = "Nordic", ["Input.Kind"] = "AllowCountries", ["Input.Countries"] = "se, dk" });
+        var policy = await QueryAsync(db => db.AccessPolicies.SingleAsync(p => p.Name == "Nordic", Ct));
+        Assert.Equal(["DK", "SE"], policy.Countries);
+
+        var fields = BrowserExtensions.HostFields("wiki.example.com\ndocs.example.com");
+        fields["Input.AccessPolicyId"] = policy.Id.ToString();
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync($"{host}/edit", fields)).StatusCode);
+
+        var route = await admin.SubmitAsync($"{host}/routes/new", new()
+        {
+            ["Input.PathPrefix"] = "admin/", ["Input.BackendUrl"] = "http://192.0.2.41", ["Input.AccessPolicyId"] = AccessPolicy.LanOnlyId.ToString(),
+        });
+        Assert.Equal(HttpStatusCode.Redirect, route.StatusCode);
+
+        var config = await ConfigAsync();
+        Assert.Equal(2, Rules(config).Length);
+        Assert.Contains("lan-only@file", config.ToString());
+        Assert.Contains("geo-allow-dk-se", config.ToString());
+
+        // A policy in use can't be removed. A route can.
+        Assert.Contains("still used by", await (await admin.SubmitAsync($"/policies/{policy.Id}", [], "?handler=Delete")).TextAsync());
+        var routeId = await QueryAsync(db => db.Set<HostRoute>().Select(r => r.Id).SingleAsync(Ct));
+        await admin.SubmitAsync($"{host}/routes/{routeId}", [], "?handler=Delete");
+        Assert.Single(Rules(await ConfigAsync()));
+    }
+
+    [Fact]
+    public async Task Built_in_policies_cannot_be_changed()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.Equal(HttpStatusCode.NotFound, (await admin.GetAsync($"/policies/{AccessPolicy.LanOnlyId}", Ct)).StatusCode);
+    }
+
+    // ---- Certificates ----
+
+    [Fact]
+    public async Task An_uploaded_certificate_reaches_traefik_through_files_and_never_through_the_config()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var host = await admin.AddHostAsync("wiki.example.com");
+        await admin.AddHostAsync("shop.example.net");
+        var publisher = _app.Services.GetServices<IHostedService>().OfType<PublishCertificates>().Single();
+
+        var first = TestCertificate.Issue(["*.example.com"]);
+        var upload = await admin.SubmitAsync("/certificates/new",
+            new() { ["Input.Password"] = "secret", ["Input.Name"] = "Company", ["Input.AssignToCoveredHosts"] = "true" },
+            files: [("company.pfx", first.Pfx("secret"))]);
+        Assert.Equal(HttpStatusCode.Redirect, upload.StatusCode);
+
+        var stored = await QueryAsync(db => db.Certificates.SingleAsync(Ct));
+        Assert.Equal(["wiki"], await QueryAsync(db => db.Hosts.Where(h => h.CertificateId == stored.Id).Select(h => h.Name).ToListAsync(Ct)));
+
+        await publisher.PublishAsync(Ct);
+        var published = await PublishedAsync();
+        Assert.StartsWith("/etc/traefik/dynamic/", published.KeyFile);
+        var (certPem, keyPem) = (await ReadAsync(published.CertFile), await ReadAsync(published.KeyFile));
+        using var pair = X509Certificate2.CreateFromPem(certPem, keyPem);
+        Assert.Equal(first.Leaf.Thumbprint, pair.Thumbprint);
+
+        var config = (await ConfigAsync()).ToString();
+        Assert.DoesNotContain("-----BEGIN", config);
+        Assert.DoesNotContain("keyFile", config);
+
+        // Replacing keeps the assignment, switches the files and cleans up the old ones.
+        var second = TestCertificate.Issue(["*.example.com"], ecdsa: true);
+        await admin.SubmitAsync($"/certificates/{stored.Id}/replace", [], files: [("new.crt", second.CertPem), ("new.key", second.KeyPem)]);
+        await publisher.PublishAsync(Ct);
+        Assert.NotEqual(published, await PublishedAsync());
+        await publisher.PublishAsync(Ct);
+        Assert.Equal(3, Directory.GetFiles(_app.CertificatesPath).Length);
+
+        // A replacement that no longer covers its hosts, and deleting one that is used, are refused.
+        var wrong = TestCertificate.Issue(["*.example.org"]);
+        Assert.Contains("does not cover wiki.example.com",
+            await (await admin.SubmitAsync($"/certificates/{stored.Id}/replace", [], files: [("wrong.pfx", wrong.Pfx(""))])).TextAsync());
+        Assert.Contains("still used by", await (await admin.SubmitAsync($"/certificates/{stored.Id}/delete", [])).TextAsync());
+
+        // The audit log records both changes without key material.
+        var audit = await QueryAsync(db => db.Audit.Where(a => a.Action.StartsWith("certificate.")).Select(a => a.After!).ToListAsync(Ct));
+        Assert.Equal(2, audit.Count);
+        Assert.All(audit, a => Assert.DoesNotContain("Key", a));
+        Assert.Contains("Company", await admin.GetStringAsync(host, Ct));
+    }
+
+    private Task<string> ReadAsync(string pathInTraefik) => File.ReadAllTextAsync(Path.Combine(_app.CertificatesPath, Path.GetFileName(pathInTraefik)), Ct);
+
+    private async Task<(string CertFile, string KeyFile)> PublishedAsync()
+    {
+        var json = JsonDocument.Parse(await ReadAsync(PublishCertificates.ConfigFile)).RootElement;
+        var certificate = json.GetProperty("tls").GetProperty("certificates").EnumerateArray().Single();
+        return (certificate.GetProperty("certFile").GetString()!, certificate.GetProperty("keyFile").GetString()!);
+    }
+}

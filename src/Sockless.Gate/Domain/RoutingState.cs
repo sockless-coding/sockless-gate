@@ -1,0 +1,145 @@
+using System.Net;
+using System.Text.RegularExpressions;
+
+namespace Sockless.Gate.Domain;
+
+/// <param name="Field">Name of the form field the problem belongs to, or empty.</param>
+public sealed record RuleViolation(Guid? HostId, string Field, string Message);
+
+public sealed record CertResolver
+{
+    public string Name { get; set; } = "";
+    public string Label { get; set; } = "";
+
+    /// <summary>True when the resolver uses the DNS challenge, the only one that can issue wildcards.</summary>
+    public bool Wildcard { get; set; }
+}
+
+/// <summary>What the deployment allows, as opposed to what users configure.</summary>
+public sealed record RoutingLimits(
+    IReadOnlyList<CertResolver> Resolvers, IReadOnlyList<string> ReservedHostnames, IReadOnlyList<string> ReservedBackends);
+
+/// <summary>Everything that decides the Traefik config. Rules here hold for every change and every poll.</summary>
+public sealed partial class RoutingState
+{
+    public List<ProxyHost> Hosts { get; init; } = [];
+    public List<AccessPolicy> Policies { get; init; } = [];
+    public List<Certificate> Certificates { get; init; } = [];
+
+    public AccessPolicy? Policy(Guid id) => Policies.Find(p => p.Id == id);
+    public Certificate? Certificate(Guid? id) => Certificates.Find(c => c.Id == id);
+
+    /// <summary>Uploaded certificates that Traefik needs: those assigned to an enabled host.</summary>
+    public IEnumerable<Certificate> CertificatesInUse() =>
+        Certificates.Where(c => Hosts.Any(h => h.Enabled && h.CertificateSource == CertificateSource.Uploaded && h.CertificateId == c.Id));
+
+    /// <summary>
+    /// Traefik picks certificates by server name, across all hosts. An uploaded certificate that also covers this
+    /// hostname can be served instead of the chosen one, and stops Traefik requesting an ACME certificate.
+    /// </summary>
+    public IEnumerable<Certificate> CompetingCertificates(ProxyHost host) =>
+        CertificatesInUse().Where(c =>
+            !(host.CertificateSource == CertificateSource.Uploaded && host.CertificateId == c.Id) && host.Hostnames.Any(c.Covers));
+
+    public List<RuleViolation> Validate(RoutingLimits limits)
+    {
+        var violations = new List<RuleViolation>();
+
+        foreach (var host in Hosts)
+        {
+            void Add(string field, string message) => violations.Add(new(host.Id, field, message));
+
+            if (host.Hostnames.Count == 0)
+                Add(nameof(host.Hostnames), "Enter at least one hostname.");
+            foreach (var name in host.Hostnames)
+            {
+                if (!HostnamePattern().IsMatch(name) || name.Length > 253)
+                    Add(nameof(host.Hostnames), $"'{name}' is not a valid hostname.");
+                else if (limits.ReservedHostnames.Contains(name, StringComparer.OrdinalIgnoreCase))
+                    Add(nameof(host.Hostnames), $"'{name}' is used by Sockless Gate itself.");
+            }
+
+            CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
+            CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
+            CheckCertificate(host, limits, Add);
+
+            foreach (var route in host.Routes)
+            {
+                if (!PathPattern().IsMatch(route.PathPrefix))
+                    Add(nameof(route.PathPrefix), $"'{route.PathPrefix}' is not a valid path. Start with / and use letters, digits, '-', '_', '.', '~' and '/'.");
+                CheckBackend(route.BackendUrl, limits, message => Add(nameof(route.BackendUrl), message));
+                CheckProtection(host, route.AccessPolicyId ?? host.AccessPolicyId,
+                    message => Add(nameof(route.AccessPolicyId), $"{route.PathPrefix}: {message}"));
+            }
+
+            foreach (var path in host.Routes.GroupBy(r => r.PathPrefix).Where(g => g.Count() > 1))
+                Add(nameof(HostRoute.PathPrefix), $"The path '{path.Key}' is used more than once.");
+        }
+
+        foreach (var taken in Hosts.SelectMany(h => h.Hostnames.Select(name => (Host: h, Name: name)))
+                     .GroupBy(x => x.Name, StringComparer.OrdinalIgnoreCase).Where(g => g.Count() > 1))
+            foreach (var (host, _) in taken)
+                violations.Add(new(host.Id, nameof(host.Hostnames), $"'{taken.Key}' is used more than once."));
+
+        foreach (var policy in Policies.Where(p => p.IsGeo))
+        {
+            if (policy.Countries.Count == 0)
+                violations.Add(new(null, nameof(policy.Countries), $"Policy '{policy.Name}' needs at least one country."));
+            foreach (var code in policy.Countries.Where(c => !CountryCodes.IsKnown(c)))
+                violations.Add(new(null, nameof(policy.Countries), $"'{code}' is not a two-letter country code."));
+        }
+
+        return violations;
+    }
+
+    private void CheckProtection(ProxyHost host, Guid policyId, Action<string> add)
+    {
+        if (Policy(policyId) is not { } policy)
+            add("The access policy no longer exists.");
+        else if (!host.WafEnabled && policy.Kind != AccessKind.LanOnly)
+            add("The WAF can only be turned off when access is limited to the local network.");
+    }
+
+    private void CheckCertificate(ProxyHost host, RoutingLimits limits, Action<string, string> add)
+    {
+        const string field = "Certificate";
+        if (host.CertificateSource == CertificateSource.Acme)
+        {
+            var resolver = limits.Resolvers.FirstOrDefault(r => r.Name == host.AcmeResolver);
+            if (resolver is null)
+                add(field, "Choose a certificate.");
+            else if (host.AcmeWildcard && !resolver.Wildcard)
+                add(field, $"{resolver.Label} cannot issue wildcard certificates.");
+            else if (host.AcmeWildcard && host.Hostnames.Any(h => h.Count(c => c == '.') < 2))
+                add(field, "A wildcard certificate needs hostnames below a domain, such as app.example.com.");
+            return;
+        }
+
+        if (Certificate(host.CertificateId) is not { } certificate)
+            add(field, "Choose a certificate.");
+        else
+            foreach (var name in host.Hostnames.Where(h => !certificate.Covers(h)))
+                add(field, $"The certificate '{certificate.Name}' does not cover {name}.");
+    }
+
+    private static void CheckBackend(string url, RoutingLimits limits, Action<string> add)
+    {
+        if (!Uri.TryCreate(url, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") ||
+            uri.UserInfo != "" || uri.PathAndQuery != "/" || uri.Fragment != "" || uri.Host == "")
+        {
+            add("Enter the backend as http://address:port or https://address:port, without a path.");
+            return;
+        }
+
+        // Publishing Gate, Traefik or CrowdSec through a generated route would expose the control plane.
+        if (limits.ReservedBackends.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) || uri.IsLoopback ||
+            (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))))
+            add($"'{uri.Host}' is part of the proxy itself and cannot be a backend.");
+    }
+
+    [GeneratedRegex(@"^(?=.*[a-z])([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z")]
+    private static partial Regex HostnamePattern();
+
+    [GeneratedRegex(@"^/[A-Za-z0-9._~/-]*[A-Za-z0-9._~-]\z")]
+    private static partial Regex PathPattern();
+}

@@ -1,0 +1,29 @@
+namespace Sockless.Gate.Features.TraefikConfig;
+
+// The part of Traefik's dynamic configuration that Gate generates (Traefik v3.7). Null members are left out, because
+// Traefik rejects empty sections.
+
+public sealed record TraefikDocument(HttpSection Http);
+
+public sealed record HttpSection(
+    SortedDictionary<string, Router>? Routers,
+    SortedDictionary<string, Service>? Services,
+    SortedDictionary<string, Middleware> Middlewares,
+    SortedDictionary<string, ServersTransport>? ServersTransports);
+
+public sealed record Router(string Rule, string[] EntryPoints, string Service, string[] Middlewares, RouterTls Tls);
+public sealed record RouterTls(string? CertResolver = null, TlsDomain[]? Domains = null);
+public sealed record TlsDomain(string Main);
+
+public sealed record Service(LoadBalancer LoadBalancer);
+public sealed record LoadBalancer(Server[] Servers, string? ServersTransport = null);
+public sealed record Server(string Url);
+public sealed record ServersTransport(bool InsecureSkipVerify);
+
+public sealed record Middleware(Compress? Compress = null, StripPrefix? StripPrefix = null, PluginSection? Plugin = null);
+public sealed record Compress(string[] Encodings);
+public sealed record StripPrefix(string[] Prefixes);
+public sealed record PluginSection(GeoBlock Geoblock);
+public sealed record GeoBlock(
+    string Mode, string CountryHeader, string LogStatusDetailHeader, string[] IpHeaders, bool AllowPrivate, bool BanIfError,
+    bool DefaultAllow, string[]? AllowedCountries, string[]? BlockedCountries);

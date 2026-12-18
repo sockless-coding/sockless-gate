@@ -1,0 +1,25 @@
+@page "/policies"
+@model ListPoliciesModel
+@using Sockless.Gate.Features.Policies
+@{ ViewData["Title"] = "Access policies"; ViewData["Section"] = "Policies"; var manage = User.Can(Capabilities.ManagePolicies); }
+<div class="page-header">
+    <div><h1>Access policies</h1><p>Reusable rules for who can reach a host, such as geo blocking.</p></div>
+    @if (manage) { <a class="btn" href="/policies/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add geo policy</a> }
+</div>
+<div class="table-card">
+    <table>
+        <thead><tr><th>Policy</th><th>Allows</th><th>Used by</th>@if (manage) { <th class="row-actions">Actions</th> }</tr></thead>
+        <tbody>
+        @foreach (var (policy, hosts) in Model.Rows)
+        {
+            <tr>
+                <td>@policy.Name @if (policy.BuiltIn) { <span class="badge">Built in</span> }</td>
+                <td title="@string.Join(", ", policy.Countries.Select(CountryCodes.Name))">@policy.Summary</td>
+                <td>@(hosts.Count == 0 ? "Not used" : string.Join(", ", hosts))</td>
+                @if (manage) { <td class="row-actions">@if (!policy.BuiltIn) { <a class="btn" href="/policies/@policy.Id" aria-label="Edit @policy.Name">Edit</a> }</td> }
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+<p class="secondary small">Addresses on the local network always pass geo rules. Geo lookups use IP2Location LITE data.</p>

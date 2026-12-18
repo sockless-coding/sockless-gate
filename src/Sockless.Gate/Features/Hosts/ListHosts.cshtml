@@ -1,0 +1,49 @@
+@page "/hosts"
+@model ListHostsModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Hosts"; ViewData["Section"] = "Hosts"; var manage = User.Can(Capabilities.ManageHosts); }
+<div class="page-header">
+    <div><h1>Hosts</h1><p>Sites served by Traefik, and how each one is protected.</p></div>
+    @if (manage) { <a class="btn" href="/hosts/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add host</a> }
+</div>
+@if (!Model.TraefikReachable)
+{
+    <p class="callout warning">Traefik's API can't be reached, so status is unknown. Sites may still be working.</p>
+}
+@if (Model.Stale.Count > 0)
+{
+    <p class="callout warning">Traefik still serves routes that are no longer configured: @string.Join(", ", Model.Stale). This should clear within a few seconds.</p>
+}
+@if (Model.Rows.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>
+        <p>No hosts yet</p><p>Add one to start serving a site through the gate.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Host</th><th>Backend</th><th>Access</th><th>Features</th><th>Certificate</th><th>Status</th>@if (manage) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td><a href="/hosts/@row.Host.Id">@row.Host.Name</a><div class="mono secondary">@string.Join(", ", row.Host.Hostnames)</div></td>
+                    <td class="mono">@row.Host.BackendUrl@if (row.Host.Routes.Count > 0) { <div class="secondary">+ @row.Host.Routes.Count path route(s)</div> }</td>
+                    <td title="@row.Policy.Summary">@row.Policy.Name</td>
+                    <td>
+                        <span class="badge @(row.Host.WafEnabled ? "success" : "")">@(row.Host.WafEnabled ? "WAF" : "No WAF")</span>
+                        @if (row.Policy.IsGeo) { <span class="badge info">Geo</span> }
+                        @if (row.Policy.Kind == AccessKind.LanOnly) { <span class="badge success">LAN</span> }
+                    </td>
+                    <td>@row.Certificate</td>
+                    <td><span class="badge @row.Status.Tone" title="@row.Status.Detail">@row.Status.Label</span></td>
+                    @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@row.Host.Id/edit" aria-label="Edit @row.Host.Name">Edit</a></td> }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

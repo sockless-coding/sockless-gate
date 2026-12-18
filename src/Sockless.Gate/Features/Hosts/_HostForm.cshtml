@@ -1,0 +1,82 @@
+@model HostFormPage
+@using Sockless.Gate.Features.Hosts
+<partial name="/Common/Layout/_Errors.cshtml" />
+<section class="card">
+    <h2>Site</h2>
+    <div class="columns">
+        <div class="field">
+            <label asp-for="Input.Hostnames">Hostnames</label>
+            <textarea asp-for="Input.Hostnames" placeholder="wiki.example.com" autocapitalize="off" spellcheck="false"></textarea>
+            <p class="hint">One per line. The first is the main name; the others are aliases.</p>
+            <field-error for="Input.Hostnames" />
+        </div>
+        <div>
+            <div class="field">
+                <label asp-for="Input.BackendUrl">Backend</label>
+                <input asp-for="Input.BackendUrl" type="text" placeholder="http://192.0.2.40:8080" autocapitalize="off" spellcheck="false">
+                <p class="hint">Where the app runs, as seen from Traefik. Without a scheme, http:// is used.</p>
+                <field-error for="Input.BackendUrl" />
+            </div>
+            <div class="check">
+                <input asp-for="Input.SkipBackendTlsVerify" type="checkbox">
+                <label asp-for="Input.SkipBackendTlsVerify">Accept any backend certificate</label>
+                <p class="hint">For https backends with a self-signed certificate.</p>
+            </div>
+        </div>
+        <div class="field">
+            <label asp-for="Input.Name">Display name (optional)</label>
+            <input asp-for="Input.Name" type="text" placeholder="Wiki">
+            <field-error for="Input.Name" />
+        </div>
+    </div>
+</section>
+<section class="card">
+    <h2>Protection</h2>
+    <div class="columns">
+        <div class="field">
+            <label asp-for="Input.AccessPolicyId">Who can reach it</label>
+            <select asp-for="Input.AccessPolicyId">
+                @foreach (var policy in Model.Policies)
+                {
+                    <option value="@policy.Id">@policy.Name: @policy.Summary</option>
+                }
+            </select>
+            <p class="hint">Geo rules are managed under <a href="/policies">Access policies</a>.</p>
+            <field-error for="Input.AccessPolicyId" />
+        </div>
+        <fieldset>
+            <legend>Features</legend>
+            <div class="check">
+                <input asp-for="Input.WafEnabled" type="checkbox">
+                <label asp-for="Input.WafEnabled">Web application firewall</label>
+                <p class="hint">CrowdSec inspection and IP bans. Can only be turned off for LAN-only hosts.</p>
+                <field-error for="Input.WafEnabled" />
+            </div>
+            <div class="check">
+                <input asp-for="Input.SecureHeaders" type="checkbox">
+                <label asp-for="Input.SecureHeaders">Security headers</label>
+                <p class="hint">HSTS and content-type protection.</p>
+            </div>
+            <div class="check">
+                <input asp-for="Input.Compress" type="checkbox">
+                <label asp-for="Input.Compress">Compress responses</label>
+            </div>
+        </fieldset>
+    </div>
+</section>
+<section class="card">
+    <h2>Certificate</h2>
+    <div class="field">
+        <label asp-for="Input.Certificate">Certificate</label>
+        <select asp-for="Input.Certificate" asp-items="Model.CertificateChoices">
+            <option value="">Choose…</option>
+        </select>
+        <p class="hint">Automatic certificates are requested and renewed by Traefik. Others are uploaded under <a href="/certificates">Certificates</a>.</p>
+        <field-error for="Input.Certificate" />
+    </div>
+    <div class="check">
+        <input asp-for="Input.Enabled" type="checkbox">
+        <label asp-for="Input.Enabled">Serve this host</label>
+        <p class="hint">Turn off to keep the settings without serving the site.</p>
+    </div>
+</section>

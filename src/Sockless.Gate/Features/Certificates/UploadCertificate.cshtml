@@ -1,0 +1,36 @@
+@page "/certificates/{id:guid}/replace"
+@model UploadCertificateModel
+@using Sockless.Gate.Features.Certificates
+@{ var title = Model.Replacing is { } name ? $"Replace '{name}'" : "Upload certificate"; ViewData["Title"] = title; ViewData["Section"] = "Certificates"; }
+<p class="breadcrumbs"><a href="/certificates">Certificates</a> / @(Model.Replacing is null ? "Upload" : "Replace")</p>
+<div class="page-header"><div><h1>@title</h1><p>@(Model.Replacing is null ? "From a company CA or a commercial provider." : "Every host that uses it switches to the new one.")</p></div></div>
+<form method="post" enctype="multipart/form-data" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.Files">Certificate files</label>
+            <input asp-for="Input.Files" type="file" multiple accept=".pfx,.p12,.pem,.crt,.cer,.key,.der">
+            <p class="hint">Either one PFX/P12 file, or select the certificate, private key and any intermediate certificates (PEM or CER) together.</p>
+            <field-error for="Input.Files" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Password">Password, if the file has one</label>
+            <input asp-for="Input.Password" type="password" autocomplete="off">
+        </div>
+        @if (Model.Replacing is null)
+        {
+            <div class="field">
+                <label asp-for="Input.Name">Display name (optional)</label>
+                <input asp-for="Input.Name" type="text" placeholder="Company wildcard">
+                <field-error for="Input.Name" />
+            </div>
+        }
+        <div class="check">
+            <input asp-for="Input.AssignToCoveredHosts" type="checkbox">
+            <label asp-for="Input.AssignToCoveredHosts">Use it on every host it covers</label>
+            <p class="hint">Hosts whose names all match switch to this certificate, also if they use an automatic one today.</p>
+        </div>
+    </section>
+    <p class="secondary">The private key is stored encrypted and can't be downloaded again.</p>
+    <div class="actions"><button class="btn primary" type="submit">Save certificate</button><a class="btn" href="/certificates">Cancel</a></div>
+</form>

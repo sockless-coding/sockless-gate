@@ -1,0 +1,68 @@
+# Copy to traefik.yml and fill in the key and the email addresses. The copy stays out of Git.
+api: {}
+
+entryPoints:
+  web:
+    address: ":80"
+    http: { redirections: { entryPoint: { to: websecure, scheme: https } } }
+  websecure:
+    address: ":443"
+    asDefault: true
+    # No http.tls here: Sockless Gate sets TLS on every router, and that would replace these settings anyway.
+    transport: { respondingTimeouts: { readTimeout: 0s } }   # large uploads
+  # Read-only API for the status pages. Not published; only containers on these networks reach it.
+  control:
+    address: ":8081"
+
+providers:
+  file: { directory: /etc/traefik/dynamic, watch: true }
+  http:
+    endpoint: "http://gate:8080/traefik/config"
+    pollInterval: 5s
+    headers: { X-Gate-Key: "<TRAEFIK_CONFIG_KEY from .env>" }
+
+accessLog:
+  filePath: /var/log/traefik/access.log
+  format: json
+  fields:
+    headers:
+      defaultMode: drop
+      names:
+        X-Geoblock-Decision: keep
+        X-IPCountry: keep
+        X-Gate-Remediation: keep
+
+certificatesResolvers:
+  # DNS challenge: also works for LAN-only hosts and wildcards. The domain's DNS must be at Loopia, or have a CNAME
+  # from _acme-challenge.<hostname> to a name in a Loopia zone.
+  le:
+    acme:
+      email: you@example.com
+      storage: /acme/acme.json
+      dnsChallenge: { provider: loopia }
+  # HTTP challenge: for domains whose DNS provider has no API support, such as Network Solutions. The hostname must
+  # reach port 80 here from the internet. No wildcards.
+  le-http:
+    acme:
+      email: you@example.com
+      storage: /acme/acme-http.json
+      httpChallenge: { entryPoint: web }
+  # A company CA that speaks ACME works the same way. Also add it to Gate__CertResolvers in compose.yaml.
+  # corp:
+  #   acme:
+  #     email: you@example.com
+  #     storage: /acme/corp.json
+  #     caServer: https://ca.example.com/acme/directory
+  #     caCertificates: [/etc/traefik/corp-root.pem]        # when the CA's own HTTPS certificate is private
+  #     eab: { kid: "<key id>", hmacEncoded: "<hmac key>" }  # when the CA requires an account binding
+  #     httpChallenge: { entryPoint: web }
+
+experimental:
+  plugins:
+    bouncer:
+      moduleName: github.com/maxlerebourg/crowdsec-bouncer-traefik-plugin
+      version: v1.8.5
+    geoblock:
+      moduleName: github.com/david-garcia-garcia/traefik-geoblock
+      version: v1.2.2
+      settings: { useunsafe: true }
