@@ -16,6 +16,7 @@ public sealed class ProxyHost
 
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
+    public FirewallLevel FirewallLevel { get; set; }
 
     /// <summary>Null means the general setting applies.</summary>
     public OutageAction? CrowdSecOutage { get; set; }
@@ -36,7 +37,7 @@ public sealed class ProxyHost
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, Enabled, AccessPolicyId, WafEnabled, CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
+        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
     };

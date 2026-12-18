@@ -37,9 +37,20 @@ services:
     restart: unless-stopped
     environment:
       COLLECTIONS: crowdsecurity/traefik crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
+      APPSEC_RULES: crowdsecurity/crs-4.31 crowdsecurity/crs-exclusion-plugin-nextcloud   # for the Strict level
+      # This one bans a visitor from every site after four OWASP matches. Those can be false alarms, so such a request
+      # is only refused. Exploit probes and attacks visible in the access log still lead to a ban.
+      DISABLE_SCENARIOS: crowdsecurity/appsec-native
       BOUNCER_KEY_traefik: ${CROWDSEC_BOUNCER_KEY:?}   # same value as secrets/bouncer_key
     volumes:
       - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - ./crowdsec/appsec-rules/gate.yaml:/etc/crowdsec/appsec-rules/gate.yaml:ro
+      - ./crowdsec/appsec-rules/gate-no-exceptions.yaml:/etc/crowdsec/appsec-rules/gate-no-exceptions.yaml:ro
+      - ./crowdsec/appsec-rules/gate-limits.yaml:/etc/crowdsec/appsec-rules/gate-limits.yaml:ro
+      - ./crowdsec/appsec-configs/gate-standard.yaml:/etc/crowdsec/appsec-configs/gate-standard.yaml:ro
+      - ./crowdsec/appsec-configs/gate-strict.yaml:/etc/crowdsec/appsec-configs/gate-strict.yaml:ro
+      - ./crowdsec/appsec-configs/gate-strict-nextcloud.yaml:/etc/crowdsec/appsec-configs/gate-strict-nextcloud.yaml:ro
+      - ./crowdsec/parsers/gate-refused.yaml:/etc/crowdsec/parsers/s02-enrich/gate-refused.yaml:ro
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
       - traefik-logs:/var/log/traefik:ro

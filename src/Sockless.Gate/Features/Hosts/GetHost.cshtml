@@ -25,7 +25,7 @@
         <dt>Hostnames</dt><dd>@foreach (var name in host.Hostnames) { <div><a class="mono" href="https://@name" target="_blank" rel="noopener">@name</a></div> }</dd>
         <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
         <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
-        <dt>Firewall</dt><dd>@OnOff(host.WafEnabled)</dd>
+        <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")</dd>
         @if (host.WafEnabled)
         {
             <dt>When CrowdSec is down</dt><dd>@(Model.State.CrowdSecOutage(host) == OutageAction.Block ? "Block visitors" : "Keep serving without inspection")@(host.CrowdSecOutage is null ? " (general setting)" : "")</dd>

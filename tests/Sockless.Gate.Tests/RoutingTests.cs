@@ -151,23 +151,34 @@ public class RoutingTests
         Assert.Contains(Problems(host), p => p.Contains("WAF"));
     }
 
-    [Fact]
-    public void A_host_can_override_what_happens_when_crowdsec_is_down()
+    [Theory]
+    [InlineData(FirewallLevel.Standard, OutageAction.Block, null, "waf@file")]
+    [InlineData(FirewallLevel.Standard, OutageAction.Serve, null, "waf-serve-on-outage@file")]
+    [InlineData(FirewallLevel.Standard, OutageAction.Block, OutageAction.Serve, "waf-serve-on-outage@file")]
+    [InlineData(FirewallLevel.Standard, OutageAction.Serve, OutageAction.Block, "waf@file")]
+    [InlineData(FirewallLevel.Strict, OutageAction.Block, null, "waf-strict@file")]
+    [InlineData(FirewallLevel.Strict, OutageAction.Serve, null, "waf-strict-serve-on-outage@file")]
+    [InlineData(FirewallLevel.StrictNextcloud, OutageAction.Block, null, "waf-strict-nextcloud@file")]
+    [InlineData(FirewallLevel.StrictNextcloud, OutageAction.Block, OutageAction.Serve, "waf-strict-nextcloud-serve-on-outage@file")]
+    public void Firewall_level_and_outage_choice_pick_the_middleware(FirewallLevel level, OutageAction general, OutageAction? own, string expected)
     {
-        string WafOf(OutageAction general, OutageAction? own)
-        {
-            var host = Host();
-            host.CrowdSecOutage = own;
-            var state = new RoutingState { Settings = new() { CrowdSecOutage = general }, Hosts = [host], Policies = [Public] };
-            var document = TraefikConfigGenerator.Generate(state);
-            Assert.Empty(TraefikConfigGenerator.Check(document));
-            return Assert.Single(document.Http.Routers!.Values.Single().Middlewares, m => m.StartsWith("waf"));
-        }
+        var host = Host();
+        (host.FirewallLevel, host.CrowdSecOutage) = (level, own);
+        var document = TraefikConfigGenerator.Generate(new() { Settings = new() { CrowdSecOutage = general }, Hosts = [host], Policies = [Public] });
 
-        Assert.Equal("waf@file", WafOf(OutageAction.Block, null));
-        Assert.Equal("waf-serve-on-outage@file", WafOf(OutageAction.Serve, null));
-        Assert.Equal("waf-serve-on-outage@file", WafOf(OutageAction.Block, OutageAction.Serve));
-        Assert.Equal("waf@file", WafOf(OutageAction.Serve, OutageAction.Block));
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+        Assert.Equal(expected, Assert.Single(document.Http.Routers!.Values.Single().Middlewares, m => m.StartsWith("waf")));
+    }
+
+    [Fact]
+    public void Every_file_middleware_exists_in_the_deployment()
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (!File.Exists(Path.Combine(directory.FullName, "Sockless.Gate.slnx")))
+            directory = directory.Parent!;
+        var lines = File.ReadAllLines(Path.Combine(directory.FullName, "deploy/traefik/dynamic/middlewares.yml"));
+
+        Assert.All(TraefikConfigGenerator.FileMiddlewares, name => Assert.Contains($"    {name.Replace("@file", "")}:", lines));
     }
 
     [Fact]

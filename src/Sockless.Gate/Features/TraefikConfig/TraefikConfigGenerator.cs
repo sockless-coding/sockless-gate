@@ -5,16 +5,23 @@ namespace Sockless.Gate.Features.TraefikConfig;
 public static class TraefikConfigGenerator
 {
     // Defined in deploy/traefik/dynamic/middlewares.yml, so they survive a Gate outage.
-    // The two WAF middlewares differ only in what happens while CrowdSec can't be reached.
-    public const string Waf = "waf@file";
-    public const string WafServeOnOutage = "waf-serve-on-outage@file";
     public const string LanOnly = "lan-only@file";
     public const string GeoEnrich = "geo-enrich@file";
     public const string SecureHeaders = "secure-headers@file";
-    public static readonly string[] FileMiddlewares = [Waf, WafServeOnOutage, LanOnly, GeoEnrich, SecureHeaders];
+    public static readonly string[] WafMiddlewares =
+        [.. from level in Enum.GetValues<FirewallLevel>() from outage in Enum.GetValues<OutageAction>() select Waf(level, outage)];
+    public static readonly string[] FileMiddlewares = [.. WafMiddlewares, LanOnly, GeoEnrich, SecureHeaders];
 
     private const string CompressName = "gate-compress";
     private const string InsecureTransport = "gate-skip-verify";
+
+    public static string Waf(FirewallLevel level, OutageAction outage) => level switch
+    {
+        FirewallLevel.Standard => "waf",
+        FirewallLevel.Strict => "waf-strict",
+        FirewallLevel.StrictNextcloud => "waf-strict-nextcloud",
+        _ => throw new ArgumentOutOfRangeException(nameof(level)),
+    } + (outage == OutageAction.Serve ? "-serve-on-outage@file" : "@file");
 
     public static TraefikDocument Generate(RoutingState state)
     {
@@ -68,7 +75,7 @@ public static class TraefikConfigGenerator
                 }
             }
 
-            if (host.WafEnabled) chain.Add(state.CrowdSecOutage(host) == OutageAction.Serve ? WafServeOnOutage : Waf);
+            if (host.WafEnabled) chain.Add(Waf(host.FirewallLevel, state.CrowdSecOutage(host)));
             if (host.SecureHeaders) chain.Add(SecureHeaders);
             if (host.Compress) chain.Add(CompressName);
             if (strip is not null)
@@ -115,7 +122,7 @@ public static class TraefikConfigGenerator
         var http = document.Http;
         foreach (var (name, router) in http.Routers ?? [])
         {
-            if (!router.Middlewares.Contains(Waf) && !router.Middlewares.Contains(WafServeOnOutage) && !router.Middlewares.Contains(LanOnly))
+            if (!router.Middlewares.Any(WafMiddlewares.Contains) && !router.Middlewares.Contains(LanOnly))
                 problems.Add($"Router {name} has neither the WAF nor the LAN-only middleware.");
             foreach (var middleware in router.Middlewares.Where(m => !FileMiddlewares.Contains(m) && !http.Middlewares.ContainsKey(m)))
                 problems.Add($"Router {name} uses the unknown middleware {middleware}.");
