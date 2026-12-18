@@ -5,6 +5,7 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 - **Hosts and routes:** hostnames, aliases and path routes, each with its own backend.
 - **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
+- **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 Sockless Gate is never in the request path. Traefik polls it for configuration and keeps serving if it is down.
@@ -63,10 +64,12 @@ Strict can refuse normal use, such as saving a page that contains code. Try the 
 - **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.
 - **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.
 
+- **Visitors' addresses** are in Traefik's access log for at most two days, and in the list of blocked requests for 14 days.
+
 ## Develop
 
 `dotnet build` and `dotnet test`, with the .NET 11 SDK and Docker. The design is in [docs/DESIGN.md](docs/DESIGN.md).
 
 ## Licence
 
-MIT. The fonts in `wwwroot/fonts` are under the SIL Open Font License, and the icons are [Heroicons](https://heroicons.com) (MIT).
+MIT. The fonts in `wwwroot/fonts` are under the SIL Open Font License, and the icons are [Heroicons](https://heroicons.com) (MIT). Charts use [Chart.js](https://www.chartjs.org) (MIT).

@@ -23,6 +23,7 @@ Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes
 - The UI is built with Razor Pages.
 - Certificates are either automatic (ACME, by Traefik) or uploaded. See Certificates.
 - The roles below, including certificate permissions.
+- Retention times and log rotation, see Statistics.
 - What happens while CrowdSec is down is a setting: a general default (block, until an Admin changes it) and an optional choice per host.
 - Backends run on more than one machine, so Docker labels alone are not enough.
 
@@ -58,7 +59,7 @@ src/Sockless.Gate/
     Auth/             setup, sign in, sign out, change password
     Audit/            audit log
     Settings/         general settings
-    Statistics/       later
+    Statistics/       overview, blocked requests, collection from the access log
     Decisions/        later
   Integrations/       Traefik API client, later CrowdSec LAPI client
   Domain/             entities and rules shared by slices
@@ -163,61 +164,38 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 
 ### Statistics
 
-**Sources**
+**Source:** Traefik's JSON access log, which Gate mounts read-only. Statistics never affect routing: if collection fails, the overview says so and everything else carries on.
 
-- Traffic: Traefik's JSON access log (router, status, duration, bytes, client, time).
-- Geo blocks and country: the geoblock plugin writes its decision (for example `block:blocked_country`) to a request header of our choosing, which the access log can keep.
-- WAF and IP bans: the bouncer can report what it did (`ban`, `captcha` and so on) in a response header.
-- Detail on why CrowdSec acted: alerts and decisions from the LAPI.
+**Outcomes**, and how they are recognised:
 
-A 403 alone doesn't count as a block, because the backend may have sent it.
+| Outcome | In the log |
+|---|---|
+| Served | Everything else, including a backend's own 403 or 404 |
+| Backend error | Status 500 or higher |
+| Country | No origin status, 403, `request_X-Geoblock-Decision` starts with `block:`, and the router has a geo policy |
+| Firewall | No origin status and `downstream_X-Gate-Remediation` is set |
+| Banned address | The same, with status 429. Also covers visitors refused because CrowdSec was down; the plugin doesn't tell these apart |
+| Outside the LAN | No origin status, 403, and the router is LAN-only |
 
-```yaml
-# traefik.yml: replaces the simple accessLog line
-accessLog:
-  filePath: /var/log/traefik/access.log
-  format: json
-  fields:
-    headers:
-      defaultMode: drop
-      names:
-        X-Geoblock-Decision: keep
-        X-IPCountry: keep
-        X-Gate-Remediation: keep
-```
+- The bouncer reports `ban` for both firewall blocks and bans. `remediationStatusCode: 429` applies to bans only, and that is what tells them apart.
+- Visitors and backends can send these headers themselves. "No origin status" means the request never reached the backend, so one of our middlewares must have answered it.
+- The country comes from `request_X-Ipcountry` (note the capitals), except on LAN-only routers, where no lookup overwrites what the visitor sent.
 
-```yaml
-# add to the geoblock middlewares
-logStatusDetailHeader: X-Geoblock-Decision
-countryHeader: X-IPCountry
-# add to the waf middleware
-remediationHeadersCustomName: X-Gate-Remediation
-```
+**Collection**
 
-For country figures on hosts without geo rules, add a geoblock middleware with `mode: enrich`. It tags requests and never blocks.
+1. A worker reads new lines every 10 seconds and follows the log across rotation. It recognises a file by its first line.
+2. Each request is added to a minute, an hour and a day total per host, outcome and country. There is no separate roll-up.
+3. The totals and the read position are saved in one transaction, so a restart neither loses nor repeats anything.
+4. Blocked requests are also stored one by one, at most 100 per host and minute, so an attack can't fill the database. The totals count all of them.
+5. Pages read the totals, never the log. The tables have no foreign keys to hosts, so statistics can't hold up a routing change.
 
-**Pipeline**
+**Pages:** `/overview` for all hosts, `/overview/{host}` for one, `/blocked` for single requests. Each has requests and blocks over time, reasons, countries, errors and response times, for 24 hours, 7 days or 30 days. Charts have one series each in the accent colour: the theme's first two series colours look the same to colour-blind readers.
 
-1. A background worker tails the log, remembers its position and copes with rotation.
-2. It aggregates per minute, host, outcome and country. Outcomes: allowed, geo-blocked, WAF-blocked, banned IP, backend error.
-3. Minute figures roll up to hours and days. Only blocked requests are stored individually.
-4. Reads come from the aggregates, never from raw logs.
+**Retention:** minutes 48 hours, hours 31 days, days 1 year, single blocked requests 14 days. Everything about a deleted host goes within the hour.
 
-**Overview page:** requests and blocks over time, share blocked by reason, top hosts, top blocked countries and IPs, error rate and latency per host, with a 24 h / 7 d / 30 d switch. Clicking a host opens its details.
+**Privacy:** client addresses are only in the blocked requests and only shown to Operators and Admins. The query string is dropped, because it can contain tokens. The access log itself holds every address, for at most two days.
 
-**Retention (suggested):** minutes 48 hours, hours 30 days, days 1 year, individual blocked requests 14 days.
-
-**Care needed**
-
-- Client IPs are personal data. Keep them briefly and limit who can see them.
-- Don't store query strings; they can contain tokens.
-- Treat all logged values as hostile input: encode them in the UI.
-- Clients can send these headers themselves. Trust them only on routers where our middleware sets them.
-- Traefik doesn't rotate its access log. Something must rotate it and send Traefik `USR1`.
-
-**Spike results so far:** the keys in the JSON log are `request_X-Geoblock-Decision`, `request_X-Ipcountry` (note the changed capitals) and `downstream_X-Gate-Remediation`. They are present for blocked requests. A country outside an allow list is logged as `block:default_allow`, not `block:blocked_country`. A WAF block is logged as `ban`.
-
-**Still to test:** that WAF blocks can be told from IP bans; and that CrowdSec's Traefik parser still reads the log in this format.
+**Log rotation:** `traefik/rotate.sh` runs inside Traefik's container, daily or at 100 MB, and keeps one old file. It tells Traefik to open a new file with `USR1`. A separate helper container was tried and didn't come back after Traefik restarted. If Gate is off for longer than one rotation, the requests of the missed file aren't counted.
 
 ### Data model
 
@@ -227,8 +205,9 @@ For country figures on hosts without geo rules, add a geoblock middleware with `
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only
 - **RoutingSettings**: one row with the defaults for all hosts
 - **User**: identity, role, enabled
-- **TrafficBucket**: time, resolution, host, outcome, country, requests, bytes, latency
-- **BlockedRequest**: time, host, reason, client IP, country, method, path
+- **TrafficBucket**: size, start, host, outcome, country, requests, bytes, response times in eight columns
+- **BlockedRequest**: time, host, outcome, client IP, country, method, path
+- **LogPosition**: file and offset read so far
 - **AuditEntry**: who changed what, when, before and after
 
 Generate one geo middleware per distinct policy, not per host, so identical policies share an instance. The country lookup is one shared middleware in the file provider (`geo-enrich@file`); the generated ones only block (`mode: block`) and always follow it.
@@ -277,7 +256,7 @@ Validation before a config is served: unique hostnames, valid backend URLs, know
 
 Steps 2 to 6 are done, apart from the open points of the spike. Step 1 ran with test hosts only.
 
-Second milestone: statistics collection and overview, and a read-only list of CrowdSec decisions. Editing WAF rules comes after that.
+Second milestone: statistics collection and overview (done), and a read-only list of CrowdSec decisions. Editing WAF rules comes after that.
 
 ## Traefik and CrowdSec reference
 
@@ -302,9 +281,6 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 ## Open
 
 - Plain Docker Compose or Swarm (`docker stack deploy`)? The file above assumes Compose
-- Whether the proposed retention times are right
-- Who rotates the access log: a small logrotate sidecar is the likely answer
-- Whether the non-root app user can read the log volume (check in the spike)
 - How to apply custom WAF rules from the UI: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
 - LAPI credentials: a bouncer key can read decisions; adding or removing them needs machine credentials (verify)
 - Which of the hosts can be LAN/VPN only

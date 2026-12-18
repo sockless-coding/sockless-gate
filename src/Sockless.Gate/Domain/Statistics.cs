@@ -1,0 +1,79 @@
+namespace Sockless.Gate.Domain;
+
+/// <summary>What happened to a request. Stored as a number, so values must not be renumbered.</summary>
+public enum Outcome
+{
+    Served = 0,
+    BackendError = 1,
+    GeoBlocked = 2,
+    Firewall = 3,
+
+    /// <summary>Refused because of a CrowdSec ban, or because CrowdSec was down and the host blocks then.</summary>
+    Banned = 4,
+    OutsideLan = 5,
+}
+
+public static class Outcomes
+{
+    public static readonly Outcome[] Blocked = [Outcome.GeoBlocked, Outcome.Firewall, Outcome.Banned, Outcome.OutsideLan];
+
+    public static string Label(this Outcome outcome) => outcome switch
+    {
+        Outcome.Served => "Served",
+        Outcome.BackendError => "Backend error",
+        Outcome.GeoBlocked => "Country",
+        Outcome.Firewall => "Firewall",
+        Outcome.Banned => "Banned address",
+        _ => "Outside the LAN",
+    };
+}
+
+public enum BucketSize { Minute = 0, Hour = 1, Day = 2 }
+
+/// <summary>Request totals for one period, host, outcome and country. Contains no personal data.</summary>
+public sealed class TrafficBucket
+{
+    /// <summary>Upper limits in milliseconds of the first seven response time columns. The eighth has no limit.</summary>
+    public static readonly int[] TimeLimits = [50, 100, 250, 500, 1000, 2500, 10000];
+
+    public BucketSize Size { get; init; }
+    public DateTimeOffset Start { get; init; }
+    public Guid HostId { get; init; }
+    public Outcome Outcome { get; init; }
+    public string Country { get; init; } = "";
+    public long Requests { get; init; }
+    public long Bytes { get; init; }
+    public long Time1 { get; init; }
+    public long Time2 { get; init; }
+    public long Time3 { get; init; }
+    public long Time4 { get; init; }
+    public long Time5 { get; init; }
+    public long Time6 { get; init; }
+    public long Time7 { get; init; }
+    public long Time8 { get; init; }
+}
+
+/// <summary>One refused request. The client address is personal data, so these are kept briefly.</summary>
+public sealed class BlockedRequest
+{
+    public long Id { get; init; }
+    public DateTimeOffset At { get; init; }
+    public Guid HostId { get; init; }
+    public Outcome Outcome { get; init; }
+    public string ClientIp { get; init; } = "";
+    public string Country { get; init; } = "";
+    public string Method { get; init; } = "";
+    public string Path { get; init; } = "";
+}
+
+/// <summary>How far the access log has been read. There is at most one row.</summary>
+public sealed class LogPosition
+{
+    public const int OnlyId = 1;
+
+    public int Id { get; init; } = OnlyId;
+
+    /// <summary>Hash of the file's first line, which identifies the file after it has been renamed.</summary>
+    public string File { get; set; } = "";
+    public long Offset { get; set; }
+}

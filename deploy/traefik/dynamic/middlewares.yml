@@ -17,6 +17,8 @@ http:
           # all its instances, so it must not decide whether a site is up. The line above does that, per middleware.
           updateMaxFailure: -1
           remediationHeadersCustomName: X-Gate-Remediation
+          # Only for bans and outages; the firewall itself answers 403. Statistics tell the two apart by this number.
+          remediationStatusCode: 429
 
     # Variants of the above. The port picks the firewall level in crowdsec/acquis.yaml. "serve-on-outage" is for hosts
     # that should stay up without inspection while CrowdSec is down.

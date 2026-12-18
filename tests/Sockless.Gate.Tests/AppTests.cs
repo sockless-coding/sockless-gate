@@ -71,7 +71,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password"])
+        foreach (var url in (string[])["/", "/overview", "/blocked", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -88,7 +88,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         await admin.SubmitAsync("/certificates/new", [], files: [("c.pfx", TestCertificate.Issue(["spare.example.com"]).Pfx(""))]);
         var certificate = await QueryAsync(db => db.Certificates.Select(c => c.Id).SingleAsync(Ct));
 
-        string[] everyone = ["/hosts", host, "/policies", "/certificates", "/account/password"];
+        string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password"];
         string[] operators = ["/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
         string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
 

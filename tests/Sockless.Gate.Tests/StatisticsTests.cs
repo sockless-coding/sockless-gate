@@ -1,0 +1,302 @@
+using System.Net;
+using System.Text;
+using System.Text.Json;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using Sockless.Gate.Common;
+using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Statistics;
+
+namespace Sockless.Gate.Tests;
+
+/// <summary>Access log lines as Traefik 3.7 writes them, with only the fields that matter here.</summary>
+internal static class Log
+{
+    public static string Line(string router, DateTimeOffset at, int status = 200, int? origin = 200, string path = "/", string client = "198.51.100.7",
+        string method = "GET", double ms = 20, params (string Name, string Value)[] headers)
+    {
+        var line = new Dictionary<string, object>
+        {
+            ["ClientHost"] = client, ["DownstreamContentSize"] = 1000, ["DownstreamStatus"] = status, ["Duration"] = (long)(ms * 1_000_000),
+            ["RequestMethod"] = method, ["RequestPath"] = path, ["RouterName"] = $"{router}@http", ["StartUTC"] = at.UtcDateTime.ToString("O"),
+        };
+        if (origin is { } o)
+            line["OriginStatus"] = o;
+        foreach (var (name, value) in headers)
+            line[name] = value;
+        return JsonSerializer.Serialize(line);
+    }
+}
+
+public class AccessLogTests
+{
+    private static readonly DateTimeOffset At = new(2026, 12, 18, 12, 0, 30, TimeSpan.Zero);
+    private static readonly Dictionary<string, RouterInfo> Routers = new()
+    {
+        ["public"] = new(Guid.NewGuid(), AccessKind.Public),
+        ["geo"] = new(Guid.NewGuid(), AccessKind.AllowCountries),
+        ["lan"] = new(Guid.NewGuid(), AccessKind.LanOnly),
+    };
+
+    private static AccessLogLine? Parse(string line) => AccessLogLine.Parse(Encoding.UTF8.GetBytes(line), Routers);
+
+    private static Outcome OutcomeOf(string router, int status, int? origin, params (string, string)[] headers) =>
+        Parse(Log.Line(router, At, status, origin, headers: headers))!.Outcome;
+
+    [Fact]
+    public void Tells_outcomes_apart()
+    {
+        Assert.Equal(Outcome.Served, OutcomeOf("public", 200, 200));
+        Assert.Equal(Outcome.Served, OutcomeOf("public", 404, 404));
+        Assert.Equal(Outcome.BackendError, OutcomeOf("public", 500, 500));
+        Assert.Equal(Outcome.BackendError, OutcomeOf("public", 502, null));
+        Assert.Equal(Outcome.GeoBlocked, OutcomeOf("geo", 403, null, ("request_X-Geoblock-Decision", "block:default_allow")));
+        Assert.Equal(Outcome.Firewall, OutcomeOf("public", 403, null, ("downstream_X-Gate-Remediation", "ban")));
+        Assert.Equal(Outcome.Firewall, OutcomeOf("geo", 403, null, ("downstream_X-Gate-Remediation", "ban"), ("request_X-Geoblock-Decision", "pass:allowed_country")));
+        Assert.Equal(Outcome.Banned, OutcomeOf("public", 429, null, ("downstream_X-Gate-Remediation", "ban")));
+        Assert.Equal(Outcome.OutsideLan, OutcomeOf("lan", 403, null));
+    }
+
+    [Fact]
+    public void Visitors_and_backends_cannot_fake_a_block()
+    {
+        (string, string)[] faked = [("request_X-Geoblock-Decision", "block:blocked_country"), ("downstream_X-Gate-Remediation", "ban")];
+        Assert.Equal(Outcome.Served, OutcomeOf("geo", 403, 403, faked));
+        Assert.Equal(Outcome.Served, OutcomeOf("public", 403, null, ("request_X-Geoblock-Decision", "block:blocked_country")));
+
+        // Only hosts with a country lookup overwrite this header.
+        Assert.Equal("", Parse(Log.Line("lan", At, headers: ("request_X-Ipcountry", "SE")))!.Country);
+        Assert.Equal("SE", Parse(Log.Line("public", At, headers: ("request_X-Ipcountry", "SE")))!.Country);
+        Assert.Equal("LAN", Parse(Log.Line("public", At, headers: ("request_X-Ipcountry", "PRIVATE")))!.Country);
+        Assert.Equal("", Parse(Log.Line("public", At, headers: ("request_X-Ipcountry", "<script>")))!.Country);
+    }
+
+    [Fact]
+    public void Keeps_no_query_string_and_tidies_what_it_keeps()
+    {
+        Assert.Equal("/reset", Parse(Log.Line("public", At, path: "/reset?token=secret"))!.Path);
+        Assert.Equal(300, Parse(Log.Line("public", At, path: "/" + new string('a', 5000)))!.Path.Length);
+        Assert.DoesNotContain('\0', Parse(Log.Line("public", At, path: "/a\0b"))!.Path);
+        Assert.Equal("203.0.113.9", Parse(Log.Line("public", At, client: "10.9.9.9, 203.0.113.9"))!.ClientIp);
+        Assert.Equal("", Parse(Log.Line("public", At, client: "not an address"))!.ClientIp);
+        Assert.Null(Parse(Log.Line("public", At, status: 101, origin: 101, ms: 3_600_000))!.Milliseconds);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("not json")]
+    [InlineData("[]")]
+    [InlineData("""{"RouterName":"public@file","StartUTC":"2026-12-18T12:00:00Z"}""")]
+    [InlineData("""{"RouterName":"unknown@http","StartUTC":"2026-12-18T12:00:00Z"}""")]
+    [InlineData("""{"RouterName":"public@http","StartUTC":"yesterday"}""")]
+    [InlineData("""{"RouterName":"public@http","StartUTC":"2026-12-18T12:00:00Z","RequestPath":"\ud800"}""")]
+    public void Ignores_lines_it_cannot_use(string line) => Assert.Null(Parse(line));
+}
+
+public sealed class AccessLogFileTests : IDisposable
+{
+    private readonly string _path = Path.Combine(Path.GetTempPath(), $"gate-log-{Guid.NewGuid():N}.log");
+    private string? _file;
+    private long _offset;
+
+    public void Dispose()
+    {
+        File.Delete(_path);
+        File.Delete(_path + ".1");
+    }
+
+    /// <summary>Reads until there is nothing more, like the collector does.</summary>
+    private string ReadAll(int maxBytes = 1000)
+    {
+        var lines = new List<string>();
+        while (AccessLogFile.Read(_path, _file, _offset, maxBytes) is { } chunk)
+        {
+            lines.AddRange(chunk.Lines.Select(l => Encoding.UTF8.GetString(l.Span)));
+            (_file, _offset) = (chunk.File, chunk.Offset);
+            if (!chunk.More)
+                break;
+        }
+
+        return string.Join(",", lines);
+    }
+
+    private void Rotate() => File.Move(_path, _path + ".1", overwrite: true);
+
+    [Fact]
+    public void Reads_every_line_once_across_rotations()
+    {
+        Assert.Equal("", ReadAll());
+        File.WriteAllText(_path, "a1\na2\na3 unfinis");
+        Assert.Equal("a1,a2", ReadAll());
+        File.AppendAllText(_path, "hed\n");
+        Assert.Equal("a3 unfinished", ReadAll());
+        Assert.Equal("", ReadAll());
+
+        // Traefik may still write to the renamed file until it opens the new one.
+        File.AppendAllText(_path, "a4\n");
+        Rotate();
+        Assert.Equal("a4", ReadAll());
+        File.AppendAllText(_path + ".1", "a5\n");
+        File.WriteAllText(_path, "b1\n");
+        Assert.Equal("a5,b1", ReadAll());
+
+        File.AppendAllText(_path, "b2\n");
+        Rotate();
+        File.WriteAllText(_path, "");
+        Assert.Equal("b2", ReadAll());
+        File.AppendAllText(_path, "c1\n");
+        Assert.Equal("c1", ReadAll());
+    }
+
+    [Fact]
+    public void Reads_both_files_on_first_use_and_after_missed_rotations()
+    {
+        File.WriteAllText(_path + ".1", "a1\na2\n");
+        File.WriteAllText(_path, "b1\n");
+        Assert.Equal("a1,a2,b1", ReadAll());
+
+        File.WriteAllText(_path + ".1", "x1\n");
+        File.WriteAllText(_path, "y1\n");
+        Assert.Equal("x1,y1", ReadAll());
+    }
+
+    [Fact]
+    public void Skips_a_line_that_is_larger_than_the_buffer()
+    {
+        File.WriteAllText(_path, "a1\n" + new string('x', 5000) + "\na2\n");
+        Assert.StartsWith("a1,", ReadAll());
+        Assert.Equal("", ReadAll());
+        File.AppendAllText(_path, "a3\n");
+        Assert.Equal("a3", ReadAll());
+    }
+}
+
+public sealed class StatisticsTests(PostgresFixture postgres) : IAsyncDisposable
+{
+    private readonly GateApp _app = new(postgres.NewDatabase());
+    private static CancellationToken Ct => TestContext.Current.CancellationToken;
+
+    public ValueTask DisposeAsync() => _app.DisposeAsync();
+
+    private CollectStatistics Collector => _app.Services.GetRequiredService<CollectStatistics>();
+
+    private async Task<T> QueryAsync<T>(Func<GateDbContext, Task<T>> query)
+    {
+        await using var scope = _app.Services.CreateAsyncScope();
+        return await query(scope.ServiceProvider.GetRequiredService<GateDbContext>());
+    }
+
+    private Task<string> RouterAsync(string host) => QueryAsync(async db => (await db.Hosts.SingleAsync(h => h.Name == host, Ct)).RouterName);
+
+    private async Task CollectAsync(DateTimeOffset now, params string[] lines)
+    {
+        await File.AppendAllLinesAsync(_app.AccessLogPath, lines, Ct);
+        while (await Collector.CollectAsync(now, Ct)) { }
+    }
+
+    [Fact]
+    public async Task Counts_every_request_once_in_every_bucket_size()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        var router = await RouterAsync("wiki");
+        var now = DateTimeOffset.UtcNow;
+
+        await CollectAsync(now, Log.Line(router, now), Log.Line(router, now, 502, null), "garbage");
+        await CollectAsync(now, Log.Line(router, now));
+        await CollectAsync(now);
+
+        foreach (var size in Enum.GetValues<BucketSize>())
+        {
+            Assert.Equal(2, await QueryAsync(db => db.Traffic.Where(t => t.Size == size && t.Outcome == Outcome.Served).SumAsync(t => t.Requests, Ct)));
+            Assert.Equal(1, await QueryAsync(db => db.Traffic.Where(t => t.Size == size && t.Outcome == Outcome.BackendError).SumAsync(t => t.Requests, Ct)));
+        }
+    }
+
+    [Fact]
+    public async Task Overview_shows_figures_and_hides_addresses_from_viewers()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var host = await @operator.AddHostAsync("wiki.example.com");
+        await @operator.AddHostAsync("shop.example.com");
+        var (wiki, shop) = (await RouterAsync("wiki"), await RouterAsync("shop"));
+        var now = DateTimeOffset.UtcNow;
+        (string, string)[] refused = [("downstream_X-Gate-Remediation", "ban"), ("request_X-Ipcountry", "SE")];
+        await CollectAsync(now,
+            Log.Line(wiki, now), Log.Line(wiki, now), Log.Line(shop, now),
+            Log.Line(wiki, now, 403, null, "/<script>?token=s3cret", headers: refused));
+
+        foreach (var period in (string[])["24h", "7d", "30d", "nonsense"])
+        {
+            var all = await @operator.GetStringAsync($"/overview?period={period}", Ct);
+            Assert.Contains("<strong>4</strong>", all);
+            Assert.Contains("25.0% of requests", all);
+            Assert.Contains("Sweden", all);
+            Assert.Contains("198.51.100.7", all);
+        }
+
+        Assert.Contains("<strong>3</strong>", await @operator.GetStringAsync(host.Replace("/hosts/", "/overview/"), Ct));
+
+        var blocked = await @operator.GetStringAsync("/blocked?reason=Firewall", Ct);
+        Assert.Contains("198.51.100.7", blocked);
+        Assert.Contains("&lt;script&gt;", blocked);
+        Assert.DoesNotContain("s3cret", blocked);
+        Assert.Contains("No blocked requests", await @operator.GetStringAsync("/blocked?reason=Banned", Ct));
+
+        foreach (var url in (string[])["/overview", "/blocked"])
+        {
+            var page = await viewer.GetStringAsync(url, Ct);
+            Assert.Contains("wiki", page);
+            Assert.DoesNotContain("198.51.100.7", page);
+        }
+    }
+
+    [Fact]
+    public async Task Lists_a_limited_number_of_blocked_requests_but_counts_them_all()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        var router = await RouterAsync("wiki");
+        var now = DateTimeOffset.UtcNow;
+        await CollectAsync(now, [.. Enumerable.Repeat(Log.Line(router, now, 429, null, headers: ("downstream_X-Gate-Remediation", "ban")), 250)]);
+
+        Assert.Equal(250, await QueryAsync(db => db.Traffic.Where(t => t.Size == BucketSize.Day).SumAsync(t => t.Requests, Ct)));
+        Assert.Equal(CollectStatistics.MaxBlockedPerMinute, await QueryAsync(db => db.BlockedRequests.CountAsync(Ct)));
+        Assert.Contains("Show older", await @operator.GetStringAsync("/blocked", Ct));
+    }
+
+    [Fact]
+    public async Task Old_data_and_data_of_deleted_hosts_is_removed()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        var shop = await @operator.AddHostAsync("shop.example.com");
+        var (wiki, gone) = (await RouterAsync("wiki"), await RouterAsync("shop"));
+        var now = DateTimeOffset.UtcNow;
+        (string, string) ban = ("downstream_X-Gate-Remediation", "ban");
+        await CollectAsync(now, Log.Line(wiki, now, 429, null, headers: ban), Log.Line(gone, now, 429, null, headers: ban));
+
+        await @operator.SubmitAsync($"{shop}/delete", []);
+        await Collector.CleanUpAsync(now, Ct);
+        Assert.Equal(1, await QueryAsync(db => db.BlockedRequests.CountAsync(Ct)));
+        Assert.Equal(3, await QueryAsync(db => db.Traffic.CountAsync(Ct)));
+
+        await Collector.CleanUpAsync(now.AddDays(15), Ct);
+        Assert.Equal(0, await QueryAsync(db => db.BlockedRequests.CountAsync(Ct)));
+        Assert.Equal([BucketSize.Hour, BucketSize.Day], await QueryAsync(db => db.Traffic.Select(t => t.Size).Order().ToListAsync(Ct)));
+
+        await Collector.CleanUpAsync(now.AddDays(400), Ct);
+        Assert.Equal(0, await QueryAsync(db => db.Traffic.CountAsync(Ct)));
+    }
+
+    [Fact]
+    public async Task A_missing_log_is_reported_and_does_not_affect_routing()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        Assert.False(await Collector.CollectAsync(DateTimeOffset.UtcNow, Ct));
+        Assert.Contains("New statistics are not coming in", await @operator.GetStringAsync("/overview", Ct));
+        Assert.Equal(HttpStatusCode.OK, (await _app.GetConfigAsync()).StatusCode);
+    }
+}
