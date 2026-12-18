@@ -1,0 +1,77 @@
+using System.Net.Security;
+using System.Net.Sockets;
+using System.Security.Authentication;
+using System.Security.Cryptography.X509Certificates;
+using System.Text.Json;
+using Microsoft.Extensions.Options;
+using Sockless.Gate.Common;
+
+namespace Sockless.Gate.Integrations.Traefik;
+
+/// <summary>A router as Traefik reports it. Status is enabled, warning or disabled.</summary>
+public sealed record TraefikRouter(string Name, string Status, string[]? Error);
+
+public sealed record ServedCertificate(string Subject, string Issuer, DateTimeOffset NotAfter, string Thumbprint);
+
+/// <summary>Reads Traefik's state. Failures return null: a status page must never depend on Traefik being up.</summary>
+public sealed class TraefikApi(HttpClient http, IOptions<GateOptions> options, ILogger<TraefikApi> logger)
+{
+    /// <summary>Routers that came from this app, keyed by name without the @http suffix.</summary>
+    public async Task<IReadOnlyDictionary<string, TraefikRouter>?> GetOurRoutersAsync(CancellationToken ct)
+    {
+        try
+        {
+            var routers = new Dictionary<string, TraefikRouter>();
+            for (var page = 1; ; page++)
+            {
+                using var response = await http.GetAsync($"api/http/routers?per_page=100&page={page}", ct);
+                response.EnsureSuccessStatusCode();
+                foreach (var router in await response.Content.ReadFromJsonAsync<TraefikRouter[]>(ct) ?? [])
+                    if (router.Name.EndsWith("@http", StringComparison.Ordinal))
+                        routers[router.Name[..^5]] = router;
+
+                // Traefik answers with the next page number, which is 1 again on the last page.
+                if (!response.Headers.TryGetValues("X-Next-Page", out var next) || next.First() != (page + 1).ToString())
+                    return routers;
+            }
+        }
+        catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("Could not read Traefik's API: {Message}", e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>Connects like a browser would and reports the certificate Traefik presents for a hostname.</summary>
+    public async Task<ServedCertificate?> GetServedCertificateAsync(string hostname, CancellationToken ct)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(ct);
+        timeout.CancelAfter(TimeSpan.FromSeconds(3));
+        try
+        {
+            var endpoint = options.Value.TraefikTlsEndpoint;
+            var colon = endpoint.LastIndexOf(':');
+            using var tcp = new TcpClient();
+            await tcp.ConnectAsync(endpoint[..colon], int.Parse(endpoint[(colon + 1)..]), timeout.Token);
+
+            // Validation is off on purpose: this only displays the certificate, including bad ones. Nothing is sent.
+            await using var tls = new SslStream(tcp.GetStream(), false, (_, _, _, _) => true);
+            await tls.AuthenticateAsClientAsync(new SslClientAuthenticationOptions { TargetHost = hostname }, timeout.Token);
+            if (tls.RemoteCertificate is not { } remote)
+                return null;
+
+            using var certificate = X509CertificateLoader.LoadCertificate(remote.GetRawCertData());
+            // Current ACME certificates have no common name, only alternative names.
+            var subject = certificate.GetNameInfo(X509NameType.SimpleName, false);
+            if (string.IsNullOrEmpty(subject))
+                subject = string.Join(", ", certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(e => e.EnumerateDnsNames()));
+            return new(subject, certificate.GetNameInfo(X509NameType.SimpleName, true),
+                certificate.NotAfter.ToUniversalTime(), certificate.Thumbprint);
+        }
+        catch (Exception e) when (e is SocketException or IOException or AuthenticationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogDebug("No certificate for {Hostname}: {Message}", hostname, e.Message);
+            return null;
+        }
+    }
+}

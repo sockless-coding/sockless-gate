@@ -1,0 +1,115 @@
+using System.ComponentModel.DataAnnotations;
+using System.Globalization;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.RazorPages;
+using Microsoft.AspNetCore.Mvc.Rendering;
+using Microsoft.EntityFrameworkCore;
+using Sockless.Gate.Common;
+using Sockless.Gate.Domain;
+
+namespace Sockless.Gate.Features.Hosts;
+
+/// <summary>The add and edit forms share this. Field names match RuleViolation.Field, so errors land on the right input.</summary>
+public sealed class HostInput
+{
+    [StringLength(80)]
+    public string? Name { get; set; }
+
+    [Required(ErrorMessage = "Enter at least one hostname.")]
+    public string Hostnames { get; set; } = "";
+
+    [Required(ErrorMessage = "Enter the address of the backend.")]
+    public string BackendUrl { get; set; } = "";
+    public bool SkipBackendTlsVerify { get; set; }
+    public bool Enabled { get; set; } = true;
+    public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
+    public bool WafEnabled { get; set; } = true;
+    public bool SecureHeaders { get; set; } = true;
+    public bool Compress { get; set; }
+
+    /// <summary>"acme:{resolver}", "acme-wildcard:{resolver}" or "uploaded:{id}".</summary>
+    [Required(ErrorMessage = "Choose a certificate.")]
+    public string Certificate { get; set; } = "";
+
+    public static HostInput From(ProxyHost host) => new()
+    {
+        Name = host.Name,
+        Hostnames = string.Join("\n", host.Hostnames),
+        BackendUrl = host.BackendUrl,
+        SkipBackendTlsVerify = host.SkipBackendTlsVerify,
+        Enabled = host.Enabled,
+        AccessPolicyId = host.AccessPolicyId,
+        WafEnabled = host.WafEnabled,
+        SecureHeaders = host.SecureHeaders,
+        Compress = host.Compress,
+        Certificate = host.CertificateSource == CertificateSource.Uploaded ? $"uploaded:{host.CertificateId}"
+            : $"{(host.AcmeWildcard ? "acme-wildcard" : "acme")}:{host.AcmeResolver}",
+    };
+
+    public ProxyHost NewHost()
+    {
+        var host = new ProxyHost { Name = "", Hostnames = [], BackendUrl = "" };
+        ApplyTo(host);
+        return host;
+    }
+
+    public void ApplyTo(ProxyHost host)
+    {
+        host.Hostnames = ParseHostnames(Hostnames);
+        host.Name = string.IsNullOrWhiteSpace(Name) ? host.Hostnames.FirstOrDefault()?.Split('.')[0] ?? "" : Name.Trim();
+        host.BackendUrl = NormalizeBackend(BackendUrl);
+        host.SkipBackendTlsVerify = SkipBackendTlsVerify;
+        host.Enabled = Enabled;
+        host.AccessPolicyId = AccessPolicyId;
+        host.WafEnabled = WafEnabled;
+        host.SecureHeaders = SecureHeaders;
+        host.Compress = Compress;
+
+        var (kind, value) = Certificate.Split(':', 2) is [var k, var v] ? (k, v) : ("", "");
+        host.CertificateSource = kind == "uploaded" ? CertificateSource.Uploaded : CertificateSource.Acme;
+        host.CertificateId = kind == "uploaded" && Guid.TryParse(value, out var id) ? id : null;
+        host.AcmeResolver = kind is "acme" or "acme-wildcard" ? value : null;
+        host.AcmeWildcard = kind == "acme-wildcard";
+    }
+
+    /// <summary>Accepts what people paste: several names, capitals, full URLs and international names.</summary>
+    public static List<string> ParseHostnames(string text) =>
+        [.. text.Split([',', ' ', ';', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries).Select(entry =>
+        {
+            var name = Uri.TryCreate(entry, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" ? new Uri(entry).Host : entry;
+            name = name.TrimEnd('.');
+            try { return new IdnMapping().GetAscii(name).ToLowerInvariant(); }
+            catch (ArgumentException) { return name.ToLowerInvariant(); } // reported by the hostname rule
+        }).Distinct()];
+
+    public static string NormalizeBackend(string text)
+    {
+        text = text.Trim().TrimEnd('/');
+        return text.Contains("://", StringComparison.Ordinal) ? text : $"http://{text}";
+    }
+}
+
+public abstract class HostFormPage(GateDbContext db, GateOptions options) : PageModel
+{
+    [BindProperty] public HostInput Input { get; set; } = new();
+
+    public List<AccessPolicy> Policies { get; private set; } = [];
+    public List<SelectListItem> CertificateChoices { get; } = [];
+
+    protected async Task LoadChoicesAsync(CancellationToken ct)
+    {
+        Policies = await db.AccessPolicies.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
+
+        var acme = new SelectListGroup { Name = "Automatic (ACME)" };
+        foreach (var resolver in options.CertResolvers)
+        {
+            CertificateChoices.Add(new(resolver.Label, $"acme:{resolver.Name}") { Group = acme });
+            if (resolver.Wildcard)
+                CertificateChoices.Add(new($"{resolver.Label}, wildcard", $"acme-wildcard:{resolver.Name}") { Group = acme });
+        }
+
+        var uploaded = new SelectListGroup { Name = "Uploaded" };
+        foreach (var c in await db.Certificates.AsNoTracking().OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.DnsNames, c.NotAfter }).ToListAsync(ct))
+            CertificateChoices.Add(new($"{c.Name} ({string.Join(", ", c.DnsNames.Take(3))}; expires {c.NotAfter:yyyy-MM-dd})", $"uploaded:{c.Id}") { Group = uploaded });
+    }
+}

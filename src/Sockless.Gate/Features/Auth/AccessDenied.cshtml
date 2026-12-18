@@ -1,0 +1,4 @@
+@page "/access-denied"
+@attribute [Microsoft.AspNetCore.Authorization.Authorize]
+@{ ViewData["Title"] = "Not allowed"; Response.StatusCode = StatusCodes.Status403Forbidden; }
+<div class="page-header"><div><h1>Not allowed</h1><p>Your role doesn't include this. Ask an administrator if you need it.</p></div></div>

@@ -1,0 +1,10 @@
+@page "/hosts/{id:guid}/edit"
+@model UpdateHostModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Edit host"; ViewData["Section"] = "Hosts"; }
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / <a href="/hosts/@Model.Id">@(Model.Input.Name ?? "Host")</a> / Edit</p>
+<div class="page-header"><h1>Edit host</h1></div>
+<form method="post" class="form">
+    <partial name="_HostForm" model="Model" />
+    <div class="actions"><button class="btn primary" type="submit">Save changes</button><a class="btn" href="/hosts/@Model.Id">Cancel</a></div>
+</form>

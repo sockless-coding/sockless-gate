@@ -1,0 +1,28 @@
+@page "/users/{id:guid}"
+@model EditUserModel
+@using Sockless.Gate.Features.Users
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add user" : "Edit user"; ViewData["Section"] = "Users"; }
+<p class="breadcrumbs"><a href="/users">Users</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1>@if (!isNew) { <p>Saving signs the user out everywhere and clears any lockout.</p> }</div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="off" autocapitalize="off"><field-error for="Input.UserName" /></div>
+        <div class="field">
+            <label asp-for="Input.Role">Role</label>
+            <select asp-for="Input.Role">
+                <option value="Viewer">Viewer: sees hosts and status</option>
+                <option value="Operator">Operator: also manages hosts</option>
+                <option value="Admin">Admin: also manages policies, certificates and users</option>
+            </select>
+            <field-error for="Input.Role" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Password">@(isNew ? "Password" : "New password (optional)")</label>
+            <input asp-for="Input.Password" type="password" autocomplete="new-password">
+            <p class="hint">At least 12 characters.</p><field-error for="Input.Password" />
+        </div>
+        <div class="check"><input asp-for="Input.Enabled" type="checkbox"><label asp-for="Input.Enabled">Can sign in</label></div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save user</button><a class="btn" href="/users">Cancel</a></div>
+</form>

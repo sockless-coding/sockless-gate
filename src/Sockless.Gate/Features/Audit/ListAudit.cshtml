@@ -1,0 +1,28 @@
+@page "/audit"
+@model ListAuditModel
+@using Sockless.Gate.Features.Audit
+@{ ViewData["Title"] = "Audit log"; ViewData["Section"] = "Audit"; }
+<div class="page-header"><div><h1>Audit log</h1><p>Who changed what, and when. Times are in UTC.</p></div></div>
+<div class="table-card">
+    <table>
+        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Change</th></tr></thead>
+        <tbody>
+        @foreach (var entry in Model.Entries)
+        {
+            <tr>
+                <td class="mono">@entry.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td><td>@entry.Actor</td><td class="mono">@entry.Action</td><td>@entry.Target</td>
+                <td>
+                    @if (entry.Before is not null || entry.After is not null)
+                    {
+                        <details><summary>Details</summary>
+                            @if (entry.Before is not null) { <pre>Before: @entry.Before</pre> }
+                            @if (entry.After is not null) { <pre>After: @entry.After</pre> }
+                        </details>
+                    }
+                </td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>
+@if (Model.Older is { } older) { <p><a class="btn" href="/audit?before=@older">Show older</a></p> }

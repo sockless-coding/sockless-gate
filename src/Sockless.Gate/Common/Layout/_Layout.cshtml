@@ -1,0 +1,52 @@
+@using Sockless.Gate.Domain
+@{
+    var section = ViewData["Section"] as string;
+    string? Current(string name) => section == name ? "page" : null;
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>@ViewData["Title"] · Sockless Gate</title>
+    <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="~/css/workshop.css">
+    <link rel="stylesheet" href="~/css/site.css">
+</head>
+<body>
+<a class="skip-link" href="#main-content">Skip to main content</a>
+<div class="shell">
+    <header class="sidebar">
+        <a class="brand" href="/hosts"><img src="~/favicon.svg" alt=""><span><strong>Sockless</strong><span>Gate</span></span></a>
+        <nav class="nav" aria-label="Main">
+            <a href="/hosts" aria-current="@Current("Hosts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Hosts</a>
+            <a href="/policies" aria-current="@Current("Policies")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>Access policies</a>
+            <a href="/certificates" aria-current="@Current("Certificates")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Certificates</a>
+            @if (User.Can(Capabilities.ManageUsers))
+            {
+                <hr>
+                <a href="/users" aria-current="@Current("Users")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>Users</a>
+            }
+            @if (User.Can(Capabilities.ReadAudit))
+            {
+                <a href="/audit" aria-current="@Current("Audit")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clipboard-document-list"/></svg>Audit log</a>
+            }
+        </nav>
+        <nav class="nav account" aria-label="Account">
+            <a href="/account/password" aria-current="@Current("Account")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user-circle"/></svg>@User.Identity?.Name</a>
+            <form method="post" action="/sign-out"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
+        </nav>
+    </header>
+    <div class="column">
+        <div class="topbar"><p>@(section ?? "Sockless Gate")</p></div>
+        <main class="content" id="main-content" tabindex="-1">
+            @if (TempData["Notice"] is string notice)
+            {
+                <p class="callout success" role="status">@notice</p>
+            }
+            @RenderBody()
+        </main>
+    </div>
+</div>
+</body>
+</html>

@@ -1,0 +1,39 @@
+@page "/policies/{id:guid}"
+@model EditPolicyModel
+@using Sockless.Gate.Features.Policies
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add geo policy" : "Edit geo policy"; ViewData["Section"] = "Policies"; }
+<p class="breadcrumbs"><a href="/policies">Access policies</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>@(isNew ? "Once saved, it can be chosen on any host." : "Changes apply to every host that uses this policy.")</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.Name">Name</label>
+            <input asp-for="Input.Name" type="text" placeholder="Nordics only">
+            <field-error for="Input.Name" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Kind">Rule</label>
+            <select asp-for="Input.Kind">
+                <option value="AllowCountries">Allow only these countries</option>
+                <option value="BlockCountries">Block these countries</option>
+            </select>
+            <field-error for="Input.Kind" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Countries">Countries</label>
+            <input asp-for="Input.Countries" type="text" placeholder="SE, NO, DK, FI" spellcheck="false">
+            <p class="hint">Two-letter ISO codes, separated by commas.</p>
+            <field-error for="Input.Countries" />
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save policy</button><a class="btn" href="/policies">Cancel</a></div>
+</form>
+@if (!isNew)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete policy</h2>
+        <p>Only possible when no host uses it.</p>
+        <button class="btn danger" type="submit">Delete @Model.Input.Name</button>
+    </form>
+}

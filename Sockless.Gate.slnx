@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="src/Sockless.Gate/Sockless.Gate.csproj" />
+  <Project Path="tests/Sockless.Gate.Tests/Sockless.Gate.Tests.csproj" />
+</Solution>

@@ -1,0 +1,10 @@
+@page "/certificates/{id:guid}/delete"
+@model DeleteCertificateModel
+@using Sockless.Gate.Features.Certificates
+@{ ViewData["Title"] = "Delete certificate"; ViewData["Section"] = "Certificates"; }
+<div class="page-header"><h1>Delete certificate '@Model.Name'?</h1></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<form method="post" class="card">
+    <p>The stored private key is removed as well. Keep your own copy if you may need it again.</p>
+    <div class="actions"><button class="btn danger" type="submit">Delete @Model.Name</button><a class="btn" href="/certificates">Cancel</a></div>
+</form>
