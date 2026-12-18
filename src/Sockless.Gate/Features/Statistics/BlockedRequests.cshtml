@@ -1,0 +1,62 @@
+@page "/blocked"
+@model BlockedRequestsModel
+@using Sockless.Gate.Features.Statistics
+@{ ViewData["Title"] = "Blocked requests"; ViewData["Section"] = "Overview"; }
+<p class="breadcrumbs"><a href="/overview">Overview</a> / Blocked requests</p>
+<div class="page-header"><div><h1>Blocked requests</h1><p>Refused in the last @CollectStatistics.BlockedRetention.Days days, newest first. Times are in UTC.</p></div></div>
+<form method="get" class="filters">
+    <div class="field">
+        <label for="hostId">Host</label>
+        <select id="hostId" name="hostId">
+            <option value="">All hosts</option>
+            @foreach (var (id, name) in Model.Hosts)
+            {
+                <option value="@id" selected="@(id == Model.HostId)">@name</option>
+            }
+        </select>
+    </div>
+    <div class="field">
+        <label for="reason">Reason</label>
+        <select id="reason" name="reason">
+            <option value="">All reasons</option>
+            @foreach (var outcome in Outcomes.Blocked)
+            {
+                <option value="@outcome" selected="@(outcome == Model.Reason)">@outcome.Label()</option>
+            }
+        </select>
+    </div>
+    <button class="btn" type="submit">Show</button>
+</form>
+@if (Model.Rows.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>
+        <p>No blocked requests</p><p>Nothing matches this selection.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Time</th><th>Host</th><th>Reason</th><th>Country</th>@if (Model.ShowAddresses) { <th>Address</th> }<th>Request</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                <tr>
+                    <td class="mono">@row.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
+                    <td><a href="/overview/@row.HostId">@row.Host</a></td>
+                    <td>@row.Outcome.Label()</td>
+                    <td>@StatisticsQuery.CountryName(row.Country)</td>
+                    @if (Model.ShowAddresses) { <td class="mono">@row.ClientIp</td> }
+                    <td class="mono">@row.Method @row.Path</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    @if (Model.Older is { } older)
+    {
+        <p><a class="btn" asp-page="/Statistics/BlockedRequests" asp-route-hostId="@Model.HostId" asp-route-reason="@Model.Reason" asp-route-before="@older">Show older</a></p>
+    }
+}
+<p class="secondary small">The part of an address after a question mark is never stored, because it can contain passwords or keys.</p>

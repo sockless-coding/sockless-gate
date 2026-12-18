@@ -14,10 +14,14 @@
         <h1>@host.Name</h1>
         <p><span class="badge @Model.Status.Tone">@Model.Status.Label</span> @Model.Status.Detail</p>
     </div>
-    @if (manage)
-    {
-        <div class="actions"><a class="btn" href="/hosts/@host.Id/edit">Edit host</a><a class="btn danger" href="/hosts/@host.Id/delete">Delete host</a></div>
-    }
+    <div class="actions">
+        <a class="btn" href="/overview/@host.Id">Statistics</a>
+        @if (manage)
+        {
+            <a class="btn" href="/hosts/@host.Id/edit">Edit host</a>
+            <a class="btn danger" href="/hosts/@host.Id/delete">Delete host</a>
+        }
+    </div>
 </div>
 <section class="card">
     <h2>Site</h2>

@@ -1,0 +1,105 @@
+@page "/overview/{hostId:guid?}"
+@model OverviewModel
+@using Sockless.Gate.Features.Statistics
+@{
+    ViewData["Title"] = Model.HostName is null ? "Overview" : $"{Model.HostName} statistics"; ViewData["Section"] = "Overview";
+    var total = Model.Total;
+    var here = Model.HostId is null ? "/overview" : $"/overview/{Model.HostId}";
+    var busiest = Model.Series.MaxBy(p => p.Requests)!;
+}
+@if (Model.HostName is not null)
+{
+    <p class="breadcrumbs"><a href="/overview?period=@Model.Selected.Key">Overview</a> / @Model.HostName</p>
+}
+<div class="page-header">
+    <div><h1>@(Model.HostName ?? "Overview")</h1><p>Traffic and blocked requests@(Model.HostName is null ? " for all hosts" : ""). Times are in UTC.</p></div>
+    <div class="actions">
+        @if (Model.HostId is { } settingsFor) { <a class="btn" href="/hosts/@settingsFor">Host settings</a> }
+        <a class="btn" href="/blocked@(Model.HostId is { } blockedFor ? $"?hostId={blockedFor}" : "")">Blocked requests</a>
+    </div>
+</div>
+<nav class="periods" aria-label="Period">
+    @foreach (var period in StatisticsPeriod.All)
+    {
+        <a href="@here?period=@period.Key" aria-current="@(period == Model.Selected ? "true" : null)">@period.Label</a>
+    }
+</nav>
+@if (Model.Problem is { } problem)
+{
+    <p class="callout warning">New statistics are not coming in. @problem Sites are not affected.</p>
+}
+@if (total.Requests == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-bar"/></svg>
+        <p>No traffic in this period</p><p>Requests show up here within about ten seconds.</p>
+    </div>
+}
+else
+{
+    <div class="stats">
+        <div class="stat"><span>Requests</span><strong>@OverviewModel.Number(total.Requests)</strong><small>@OverviewModel.Size(total.Bytes) sent</small></div>
+        <div class="stat"><span>Blocked</span><strong>@OverviewModel.Number(total.Blocked)</strong><small>@OverviewModel.Share(total.Blocked, total.Requests) of requests</small></div>
+        <div class="stat"><span>Backend errors</span><strong>@OverviewModel.Number(total.Errors)</strong><small>@OverviewModel.Share(total.Errors, total.Requests) of requests</small></div>
+        <div class="stat"><span>Typical response</span><strong>@total.ResponseTime(0.5)</strong><small>95% within @total.ResponseTime(0.95)</small></div>
+    </div>
+    <div class="charts">
+        <section class="card">
+            <h2>Requests</h2>
+            <div class="chart"><canvas role="img" aria-label="Requests over the last @Model.Selected.Label, highest @busiest.Requests at @Model.Selected.Format(busiest.At)" data-chart="@Model.ChartData("requests", "line", p => p.Requests)"></canvas></div>
+        </section>
+        <section class="card">
+            <h2>Blocked requests</h2>
+            <div class="chart"><canvas role="img" aria-label="Blocked requests over the last @Model.Selected.Label, @total.Blocked in total" data-chart="@Model.ChartData("blocked", "bar", p => p.Blocked)"></canvas></div>
+        </section>
+    </div>
+    <details class="card">
+        <summary>Show the charts as a table</summary>
+        <table>
+            <thead><tr><th>From</th><th class="number">Requests</th><th class="number">Blocked</th></tr></thead>
+            <tbody>
+            @foreach (var point in Model.Series.Where(p => p.Requests > 0))
+            {
+                <tr><td class="mono">@point.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td><td class="number mono">@point.Requests</td><td class="number mono">@point.Blocked</td></tr>
+            }
+            </tbody>
+        </table>
+    </details>
+    @if (Model.HostId is null)
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Host</th><th class="number">Requests</th><th class="number">Blocked</th><th class="number">Errors</th><th class="number">Typical response</th><th class="number">95% within</th><th class="number">Sent</th></tr></thead>
+                <tbody>
+                @foreach (var row in Model.Hosts)
+                {
+                    <tr>
+                        <td><a href="/overview/@row.HostId?period=@Model.Selected.Key">@Model.HostNames.GetValueOrDefault(row.HostId, "Unknown")</a></td>
+                        <td class="number mono">@OverviewModel.Number(row.Requests)</td>
+                        <td class="number mono">@OverviewModel.Number(row.Blocked) (@OverviewModel.Share(row.Blocked, row.Requests))</td>
+                        <td class="number mono">@OverviewModel.Number(row.Errors) (@OverviewModel.Share(row.Errors, row.Requests))</td>
+                        <td class="number mono">@row.ResponseTime(0.5)</td>
+                        <td class="number mono">@row.ResponseTime(0.95)</td>
+                        <td class="number mono">@OverviewModel.Size(row.Bytes)</td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <div class="rankings">
+        <partial name="_Ranking" model='new Ranking("Blocked by", "Reason", "Nothing was blocked.", Model.Reasons)' />
+        <partial name="_Ranking" model='new Ranking("Blocked countries", "Country", "No blocked requests with a known country.", Model.BlockedCountries)' />
+        @if (Model.Addresses is { } addresses)
+        {
+            <partial name="_Ranking" model='new Ranking("Most blocked addresses", "Address", "Nothing was blocked.", addresses)' />
+        }
+        <partial name="_Ranking" model='new Ranking("All requests by country", "Country", "No requests with a known country.", Model.Countries)' />
+    </div>
+    <p class="secondary small">
+        Response times are estimates. "Banned address" also counts visitors refused because CrowdSec was down.
+        @if (Model.Addresses is not null) { <text>Addresses are kept for @CollectStatistics.BlockedRetention.Days days, and come from the blocked requests that are listed one by one: at most @CollectStatistics.MaxBlockedPerMinute per host and minute.</text> }
+    </p>
+}
+<script src="~/js/chart.umd.min.js" defer></script>
+<script src="~/js/charts.js" defer></script>

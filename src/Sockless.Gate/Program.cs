@@ -10,6 +10,7 @@ using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 using Sockless.Gate.Features.Certificates;
+using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
 using Sockless.Gate.Integrations.Traefik;
 
@@ -21,6 +22,7 @@ services.AddDbContext<GateDbContext>((provider, db) =>
     db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Gate")));
 services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
 services.AddHttpContextAccessor();
+services.AddSingleton(TimeProvider.System);
 services.AddScoped<RoutingChange>();
 
 services.AddDataProtection().SetApplicationName("sockless-gate");
@@ -75,6 +77,7 @@ services.AddHttpClient<TraefikApi>((provider, http) =>
 });
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();
+services.AddSingleton<CollectStatistics>().AddHostedService(provider => provider.GetRequiredService<CollectStatistics>());
 
 services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<GateOptions>>((forwarded, gate) =>
 {

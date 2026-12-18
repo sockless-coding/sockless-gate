@@ -48,7 +48,7 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
             }
 
             if (result.Succeeded)
-                return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/hosts");
+                return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
         }
 
         ModelState.AddModelError("", "The username or password is wrong, or the account is locked or turned off.");

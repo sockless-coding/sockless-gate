@@ -33,6 +33,7 @@ public sealed class GateApp(string connectionString) : WebApplicationFactory<Pro
 
     private readonly string _files = Path.Combine(Path.GetTempPath(), $"gate-tests-{Guid.NewGuid():N}");
 
+    public string AccessLogPath => Path.Combine(_files, "access.log");
     public string CertificatesPath => Path.Combine(_files, "certificates");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -45,6 +46,7 @@ public sealed class GateApp(string connectionString) : WebApplicationFactory<Pro
             ["Gate:SetupCode"] = SetupCode,
             ["Gate:KeysPath"] = Path.Combine(_files, "keys"),
             ["Gate:CertificatesPath"] = CertificatesPath,
+            ["Gate:AccessLogPath"] = AccessLogPath,
             ["Gate:TraefikApiUrl"] = "http://127.0.0.1:9", // nothing listens: Traefik being down must not matter
             ["Gate:TraefikTlsEndpoint"] = "127.0.0.1:9",
             ["Gate:ReservedHostnames:0"] = "gate.example.com",
@@ -74,7 +76,7 @@ public sealed class GateApp(string connectionString) : WebApplicationFactory<Pro
 
         var browser = Browser();
         var response = await browser.SubmitAsync("/sign-in", new() { ["Input.UserName"] = name, ["Input.Password"] = Password });
-        Assert.Equal("/hosts", response.Headers.Location?.ToString());
+        Assert.Equal("/overview", response.Headers.Location?.ToString());
         return browser;
     }
 

@@ -12,6 +12,9 @@ services:
   traefik:
     image: traefik:v3.7.23
     restart: unless-stopped
+    # Traefik never rotates its access log, so a small script next to it does. It has to live in this container: a
+    # separate one can't signal Traefik without Docker access, or doesn't come back when Traefik restarts.
+    entrypoint: ["sh", "-c", "sh /rotate.sh & exec /entrypoint.sh traefik"]
     ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     environment:
       # For the DNS challenge at Loopia. Other providers need other names: https://go-acme.github.io/lego/dns/
@@ -24,6 +27,7 @@ services:
       # After editing ./traefik/dynamic, reload with: docker compose kill -s HUP traefik
       - certificates:/etc/traefik/dynamic:ro        # uploaded certificates, written by gate
       - ./traefik/dynamic:/etc/traefik/dynamic/static:ro
+      - ./traefik/rotate.sh:/rotate.sh:ro
       - ./secrets/bouncer_key:/run/secrets/bouncer_key:ro
       - acme:/acme
       - geoblock:/data/geoblock
@@ -82,6 +86,7 @@ services:
     volumes:
       - gate-keys:/keys                      # Data Protection keys, also needed to read stored certificates
       - certificates:/certificates
+      - traefik-logs:/var/log/traefik:ro     # for statistics
     depends_on:
       db: { condition: service_started }
       prepare: { condition: service_completed_successfully }

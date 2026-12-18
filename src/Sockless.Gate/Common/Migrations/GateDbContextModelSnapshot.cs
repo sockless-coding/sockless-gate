@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218185419_FirewallLevel";
+    public override string LastMigrationId => "20261218193703_Statistics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -169,6 +169,46 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("At");
 
                 b.ToTable("Audit");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.BlockedRequest", b =>
+            {
+                var id = b.Property<long>("Id")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("bigint");
+
+                NpgsqlPropertyBuilderExtensions.UseIdentityByDefaultColumn(id);
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("ClientIp")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Country")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Method")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Outcome")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Path")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("At");
+
+                b.ToTable("BlockedRequests");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.Certificate", b =>
@@ -334,6 +374,23 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("HostRoutes");
             });
 
+        modelBuilder.Entity("Sockless.Gate.Domain.LogPosition", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("File")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<long>("Offset")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.ToTable("LogPosition");
+            });
+
         modelBuilder.Entity("Sockless.Gate.Domain.ProxyHost", b =>
             {
                 b.Property<Guid>("Id")
@@ -419,6 +476,60 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                         Id = 1,
                         CrowdSecOutage = "Block"
                     });
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.TrafficBucket", b =>
+            {
+                b.Property<int>("Size")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("Start")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Outcome")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Country")
+                    .HasColumnType("text");
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Requests")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time1")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time2")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time3")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time4")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time5")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time6")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time7")
+                    .HasColumnType("bigint");
+
+                b.Property<long>("Time8")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Size", "Start", "HostId", "Outcome", "Country");
+
+                b.HasIndex("HostId");
+
+                b.ToTable("Traffic");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>

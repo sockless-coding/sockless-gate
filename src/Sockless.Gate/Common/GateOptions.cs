@@ -32,6 +32,9 @@ public sealed class GateOptions
     /// <summary>host:port used to see which certificate Traefik really serves.</summary>
     public string TraefikTlsEndpoint { get; set; } = "traefik:443";
 
+    /// <summary>Traefik's JSON access log, the source of all statistics.</summary>
+    public string AccessLogPath { get; set; } = "/var/log/traefik/access.log";
+
     /// <summary>ACME resolvers defined in traefik.yml. Names must match.</summary>
     public List<CertResolver> CertResolvers { get; set; } = [];
 

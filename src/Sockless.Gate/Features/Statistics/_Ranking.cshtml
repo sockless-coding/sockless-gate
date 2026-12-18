@@ -1,0 +1,27 @@
+@model Ranking
+@using System.Globalization
+@using Sockless.Gate.Features.Statistics
+<section class="card">
+    <h2>@Model.Title</h2>
+    @if (Model.Rows.Count == 0)
+    {
+        <p class="secondary">@Model.Empty</p>
+    }
+    else
+    {
+        var max = Model.Rows.Max(r => r.Count);
+        <table class="ranking">
+            <thead><tr><th>@Model.Column</th><th class="number">Requests</th></tr></thead>
+            <tbody>
+            @foreach (var row in Model.Rows)
+            {
+                var width = (100.0 * row.Count / max).ToString("0.##", CultureInfo.InvariantCulture);
+                <tr>
+                    <td>@row.Name<svg class="bar" viewBox="0 0 100 1" preserveAspectRatio="none" aria-hidden="true"><rect width="@width" height="1" /></svg></td>
+                    <td class="number mono">@OverviewModel.Number(row.Count)</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    }
+</section>

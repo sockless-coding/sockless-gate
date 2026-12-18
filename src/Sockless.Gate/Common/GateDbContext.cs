@@ -12,6 +12,9 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
     public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
+    public DbSet<TrafficBucket> Traffic => Set<TrafficBucket>();
+    public DbSet<BlockedRequest> BlockedRequests => Set<BlockedRequest>();
+    public DbSet<LogPosition> LogPosition => Set<LogPosition>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -37,6 +40,14 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.HasIndex(r => new { r.HostId, r.PathPrefix }).IsUnique();
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(r => r.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
         });
+        // Statistics have no foreign keys to hosts on purpose: they must never block or slow down a routing change.
+        builder.Entity<TrafficBucket>(e =>
+        {
+            e.HasKey(t => new { t.Size, t.Start, t.HostId, t.Outcome, t.Country });
+            e.HasIndex(t => t.HostId);
+        });
+        builder.Entity<BlockedRequest>().HasIndex(b => b.At);
+        builder.Entity<LogPosition>().Property(p => p.Id).ValueGeneratedNever();
         builder.Entity<RoutingSettings>(e =>
         {
             e.ToTable("Settings");
