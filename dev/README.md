@@ -1,0 +1,39 @@
+# Development environment
+
+`run.bat` in the root folder starts the complete stack from `deploy/` on this PC. You need Docker Desktop.
+
+| Command | What it does |
+|---|---|
+| `run` | Builds the current code, starts everything and opens the browser |
+| `run stop` | Stops, and keeps your data |
+| `run reset` | Deletes all data, for an empty installation |
+| `run logs gate` | Follows the log of one service: `gate`, `traefik`, `crowdsec` or `db` |
+
+After changing code, run `run` again. It listens on this PC only. Passwords are random and kept in `.local/dev`, which Git ignores.
+
+## Things to try
+
+Names that end in `.localhost` always lead to this PC, so you can make up hosts. If the script chose another port than 443, add it to the addresses below.
+
+1. **A site:** add the host `test.localhost` with the backend `whoami`, and open `https://test.localhost`.
+2. **The firewall:** open `https://test.localhost/.env`. It is refused, and shows up with its rule under **Blocked requests** after about 20 seconds.
+3. **The Strict level and exceptions:** set the host to Strict and open `https://test.localhost/?q=<script>alert(1)</script>`. Then choose **Allow this** at the blocked request.
+4. **A geo policy:** allow only Sweden on the host, and pretend to come from the United States:
+
+   ```
+   curl.exe -k -i -H "X-Real-Ip: 8.8.8.8" https://test.localhost
+   ```
+
+5. **A ban:** ask for two different exploits from a made-up address. It then appears under **Bans**, and gets status 429 within a minute:
+
+   ```
+   curl.exe -k -H "X-Forwarded-For: 198.51.100.7" https://test.localhost/.env https://test.localhost/.git/config
+   ```
+
+6. **CrowdSec down:** `docker stop sockless-gate-dev-crowdsec-1`, and `docker start` to bring it back.
+
+Pretending to be another address only works here. A real installation ignores those headers.
+
+## Tests
+
+`dotnet test` in the root folder. It needs Docker, but not this environment.

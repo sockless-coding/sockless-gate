@@ -1,0 +1,38 @@
+# Changes to deploy/compose.yaml for trying things out on one PC. Used by run.bat. Paths are relative to deploy/.
+services:
+  traefik:
+    # This PC only: nothing here is meant for a network.
+    ports: !override ["127.0.0.1:${HTTP_PORT}:80", "127.0.0.1:${HTTPS_PORT}:443"]
+    volumes:
+      - ../.local/dev/traefik.yml:/etc/traefik/traefik.yml:ro
+      - ../.local/dev/dynamic:/etc/traefik/dynamic/static:ro
+      - ../.local/dev/bouncer_key:/run/secrets/bouncer_key:ro
+      - ../dev/pebble-root.pem:/pebble-root.pem:ro
+    restart: "no"
+
+  gate:
+    image: sockless-gate:dev
+    environment:
+      Gate__CertResolvers__0__Label: Test authority
+      Gate__CertResolvers__0__Wildcard: "false"
+      Gate__CertResolvers__1__Label: Test authority (HTTP challenge)
+    restart: "no"
+
+  crowdsec:
+    environment:
+      DISABLE_ONLINE_API: "true"   # don't report test traffic to CrowdSec, or use its blocklist
+    restart: "no"
+
+  db:
+    restart: "no"
+
+  # Issues certificates like Let's Encrypt does, and accepts every name.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    environment: { PEBBLE_VA_ALWAYS_VALID: "1", PEBBLE_VA_NOSLEEP: "1" }
+    networks: [edge]
+
+  # A site to put behind the gate. It answers every request by repeating it.
+  whoami:
+    image: traefik/whoami:latest
+    networks: [edge]

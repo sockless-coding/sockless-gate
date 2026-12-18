@@ -4,6 +4,8 @@ Self-hosted control plane, written in C# on .NET 11 and ASP.NET Core, for Traefi
 
 Read the full design before making architectural changes: @docs/DESIGN.md
 
+When continuing earlier work, read `docs/STATUS.md` first: what is done, what is not proven yet and what comes next. Update it at the end of a session.
+
 ## Design document
 
 Lives in its own repository: `sockless-guidelines`, directory `F:\github\temp-repos\sockless-guidelines`. This app uses the Workshop variant and the web-app surface guide. `wwwroot/css/workshop.css` is a copy of its tokens.
@@ -55,4 +57,5 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 - Test: `dotnet test` (needs Docker; starts a throwaway PostgreSQL)
 - New migration: `dotnet tool restore`, then `dotnet ef migrations add <Name> -o Common/Migrations` in `src/Sockless.Gate`
 - Image: `docker build -f deploy/Dockerfile .`
-- Run the stack: see `README.md`
+- Try it by hand: `run.bat` starts the complete stack on this PC, see `dev/README.md`
+- Run a real installation: see `README.md`
