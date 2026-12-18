@@ -24,6 +24,8 @@ public sealed class HostInput
     public bool Enabled { get; set; } = true;
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
+    [EnumDataType(typeof(FirewallLevel))]
+    public FirewallLevel FirewallLevel { get; set; }
     [EnumDataType(typeof(OutageAction))]
     public OutageAction? CrowdSecOutage { get; set; }
     public bool SecureHeaders { get; set; } = true;
@@ -42,6 +44,7 @@ public sealed class HostInput
         Enabled = host.Enabled,
         AccessPolicyId = host.AccessPolicyId,
         WafEnabled = host.WafEnabled,
+        FirewallLevel = host.FirewallLevel,
         CrowdSecOutage = host.CrowdSecOutage,
         SecureHeaders = host.SecureHeaders,
         Compress = host.Compress,
@@ -65,6 +68,7 @@ public sealed class HostInput
         host.Enabled = Enabled;
         host.AccessPolicyId = AccessPolicyId;
         host.WafEnabled = WafEnabled;
+        host.FirewallLevel = FirewallLevel;
         host.CrowdSecOutage = CrowdSecOutage;
         host.SecureHeaders = SecureHeaders;
         host.Compress = Compress;

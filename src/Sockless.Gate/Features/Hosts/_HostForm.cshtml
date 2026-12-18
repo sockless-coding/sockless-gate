@@ -46,6 +46,16 @@
             <field-error for="Input.AccessPolicyId" />
         </div>
         <div class="field">
+            <label asp-for="Input.FirewallLevel">Firewall level</label>
+            <select asp-for="Input.FirewallLevel">
+                <option value="Standard">Standard: known exploits</option>
+                <option value="Strict">Strict: also SQL injection, scripting and similar attacks</option>
+                <option value="StrictNextcloud">Strict for Nextcloud: with exceptions it needs</option>
+            </select>
+            <p class="hint">Strict can refuse normal use, such as saving text that contains code. Try the site after changing it.</p>
+            <field-error for="Input.FirewallLevel" />
+        </div>
+        <div class="field">
             <label asp-for="Input.CrowdSecOutage">When CrowdSec is down</label>
             <select asp-for="Input.CrowdSecOutage">
                 <option value="">Use the general setting (@(Model.DefaultOutage == OutageAction.Block ? "block visitors" : "keep serving"))</option>

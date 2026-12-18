@@ -131,11 +131,31 @@ How uploaded certificates reach Traefik:
 
 Traefik picks certificates by server name across all hosts. An uploaded certificate that also covers an ACME host wins or competes there; the host page warns about it and shows what is really served.
 
+### Firewall levels
+
+Each host with the WAF on has a level. Operators choose it per host; Standard is the default.
+
+| Level | Rules | CrowdSec port |
+|---|---|---|
+| Standard | Known exploits and a few generic rules. Does not stop generic SQL injection, scripting or path traversal | 7422 |
+| Strict | Adds the OWASP Core Rule Set 4.31, blocking | 7423 |
+| Strict for Nextcloud | Strict, with the OWASP project's exceptions for Nextcloud | 7424 |
+
+- Every level is its own listener in `crowdsec/acquis.yaml` and its own middleware, times two for the outage choice. The app only picks a middleware name.
+- Exception packages load into the OWASP rules for every listener. `gate-no-exceptions.yaml` switches them off for plain Strict. Adding one for another app means: install it, add it there, and add a level.
+- Strict allows PUT, PATCH and DELETE, which the OWASP defaults refuse.
+- A request the OWASP rules refuse doesn't count towards a ban when it submits content, because it may be a false alarm (`DISABLE_SCENARIOS` and `parsers/gate-refused.yaml`). Attacks in the address still lead to a ban through the access log.
+- On a Strict host, exploit probes are reported as OWASP matches, so two of them don't ban the visitor as they do on Standard. They are refused all the same.
+- Inspecting JSON on Strict takes about 3.5 seconds per MB (file uploads are fast). Bodies are therefore inspected up to 1 MB; a larger JSON body passes without its content being checked. Each listener inspects four requests at once, so a slow one doesn't hold up the rest.
+- Requests with more than 10,000 values are refused on every level. CrowdSec's default is 1,000.
+
+Coraza inside Traefik was tested as an alternative and rejected: the plugin returned errors for uploads of 10 KB and more, used 1.1 GB when idle and ran out of 4 GB under load from 20 clients.
+
 ### When CrowdSec is down
 
 A host with the WAF on either blocks visitors or keeps serving without inspection. Admins set the default under Settings; Operators can override it per host. Path routes follow their host.
 
-- The two choices are two middlewares in the file provider, `waf@file` and `waf-serve-on-outage@file`. They differ only in `crowdsecAppsecUnreachableBlock`.
+- Each firewall level has two middlewares in the file provider, such as `waf@file` and `waf-serve-on-outage@file`. They differ only in `crowdsecAppsecUnreachableBlock`.
 - Both count as the WAF in the rule that every route needs the WAF or LAN-only.
 - Both use `updateMaxFailure: -1`, so the ban list in Traefik's memory stays in use when it can't be refreshed. A restart of Traefik during the outage loses it.
 - If only the ban list API fails while inspection still works, hosts stay up in both cases.
@@ -201,12 +221,11 @@ For country figures on hosts without geo rules, add a geoblock middleware with `
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, CrowdSec outage choice, security headers, compression, certificate choice
+- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
 - **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only
 - **RoutingSettings**: one row with the defaults for all hosts
-- **WafPolicy**: later; today the WAF is on or off per host
 - **User**: identity, role, enabled
 - **TrafficBucket**: time, resolution, host, outcome, country, requests, bytes, latency
 - **BlockedRequest**: time, host, reason, client IP, country, method, path
@@ -276,7 +295,8 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **`allowPrivate` defaults to false**, which blocks LAN clients.
 - **Geo blocking and Let's Encrypt:** validation comes from several countries. The DNS challenge avoids that. The HTTP challenge is answered by Traefik itself on port 80, before any geo middleware, but a firewall with country rules in front would still break it.
 - **Client IPs:** geo rules and bans are only right if Traefik sees the real client address. Any proxy in front needs trusted-IP settings.
-- **OWASP CRS and Nextcloud:** `crowdsecurity/appsec-crs` runs out of band but bans an IP after repeated violations. Install `crowdsecurity/appsec-crs-exclusion-plugin-nextcloud` with it.
+- **OWASP CRS collections:** `crowdsecurity/appsec-crs` runs out of band but bans an IP after repeated violations. The Strict levels load the rule itself (`crowdsecurity/crs-4.31`) instead. In that version allowed methods are written as `|GET| |POST|`; another format refuses every request.
+- **Private addresses are never banned** by CrowdSec's default whitelist. Test bans with public ones.
 - **Nextcloud AIO** needs Traefik's address in `trusted_proxies`.
 
 ## Open
@@ -285,6 +305,6 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - Whether the proposed retention times are right
 - Who rotates the access log: a small logrotate sidecar is the likely answer
 - Whether the non-root app user can read the log volume (check in the spike)
-- How to apply WAF changes: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
+- How to apply custom WAF rules from the UI: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
 - LAPI credentials: a bouncer key can read decisions; adding or removing them needs machine credentials (verify)
 - Which of the hosts can be LAN/VPN only

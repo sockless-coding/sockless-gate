@@ -34,7 +34,7 @@ else
                     <td class="mono">@row.Host.BackendUrl@if (row.Host.Routes.Count > 0) { <div class="secondary">+ @row.Host.Routes.Count path route(s)</div> }</td>
                     <td title="@row.Policy.Summary">@row.Policy.Name</td>
                     <td>
-                        <span class="badge @(row.Host.WafEnabled ? "success" : "")">@(row.Host.WafEnabled ? "WAF" : "No WAF")</span>
+                        <span class="badge @(row.Host.WafEnabled ? "success" : "")">@(!row.Host.WafEnabled ? "No WAF" : row.Host.FirewallLevel == FirewallLevel.Standard ? "WAF" : "WAF strict")</span>
                         @if (row.Policy.IsGeo) { <span class="badge info">Geo</span> }
                         @if (row.Policy.Kind == AccessKind.LanOnly) { <span class="badge success">LAN</span> }
                     </td>

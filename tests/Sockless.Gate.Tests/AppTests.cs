@@ -252,6 +252,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
         var fields = BrowserExtensions.HostFields("wiki.example.com\ndocs.example.com");
         fields["Input.AccessPolicyId"] = policy.Id.ToString();
+        fields["Input.FirewallLevel"] = "StrictNextcloud";
         Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync($"{host}/edit", fields)).StatusCode);
 
         var route = await admin.SubmitAsync($"{host}/routes/new", new()
@@ -264,6 +265,8 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(2, Rules(config).Length);
         Assert.Contains("lan-only@file", config.ToString());
         Assert.Contains("geo-allow-dk-se", config.ToString());
+        Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(config.ToString(), "waf-strict-nextcloud@file")); // the path route follows its host
+        Assert.Contains("Strict for Nextcloud", await admin.GetStringAsync(host, Ct));
 
         // A policy in use can't be removed. A route can.
         Assert.Contains("still used by", await (await admin.SubmitAsync($"/policies/{policy.Id}", [], "?handler=Delete")).TextAsync());

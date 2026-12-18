@@ -44,9 +44,20 @@ _acme-challenge.app.example.com.  CNAME  app-example-com.acme.example.net.
 
 For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Another DNS provider works by changing `provider` in `traefik.yml` and the variables in `compose.yaml`; see the [list](https://go-acme.github.io/lego/dns/). The admin page itself uses `le`.
 
+## Firewall levels
+
+| Level | Stops | Use it for |
+|---|---|---|
+| Standard | Known exploits | Everything, to start with |
+| Strict | Also SQL injection, scripting, path traversal and similar attacks | Sites where an occasional refused request is acceptable |
+| Strict for Nextcloud | The same, with the exceptions Nextcloud needs | Nextcloud |
+
+Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, `docker compose exec crowdsec cscli alerts list` shows why.
+
 ## Operate
 
 - **Back up** the volumes `db`, `gate-keys` and `acme`, and the `deploy` folder. Without `gate-keys`, uploaded private keys can't be read.
+- **After editing** `crowdsec/`, run `docker compose restart crowdsec`.
 - **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
 - **If the admin page is unreachable**, check `traefik/dynamic/gate.yml`. It doesn't depend on Sockless Gate.
 - **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.

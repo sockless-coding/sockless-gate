@@ -25,6 +25,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(h => h.Id).ValueGeneratedNever();
             e.Property(h => h.CertificateSource).HasConversion<string>();
             e.Property(h => h.CrowdSecOutage).HasConversion<string>();
+            e.Property(h => h.FirewallLevel).HasConversion<string>().HasDefaultValue(FirewallLevel.Standard);
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(h => h.Routes).WithOne().HasForeignKey(r => r.HostId).OnDelete(DeleteBehavior.Cascade);
