@@ -23,6 +23,7 @@ Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes
 - The UI is built with Razor Pages.
 - Certificates are either automatic (ACME, by Traefik) or uploaded. See Certificates.
 - The roles below, including certificate permissions.
+- What happens while CrowdSec is down is a setting: a general default (block, until an Admin changes it) and an optional choice per host.
 - Backends run on more than one machine, so Docker labels alone are not enough.
 
 Pangolin was considered and rejected as far more than needed.
@@ -56,6 +57,7 @@ src/Sockless.Gate/
     Users/            users and roles
     Auth/             setup, sign in, sign out, change password
     Audit/            audit log
+    Settings/         general settings
     Statistics/       later
     Decisions/        later
   Integrations/       Traefik API client, later CrowdSec LAPI client
@@ -103,6 +105,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See certificates and expiry | yes | yes | yes |
 | Assign certificates to hosts | no | yes | yes |
 | Upload, replace and delete certificates | no | no | yes |
+| Change general settings | no | no | yes |
 | Manage users and roles | no | no | yes |
 | Read the audit log | no | no | yes |
 
@@ -127,6 +130,16 @@ How uploaded certificates reach Traefik:
 3. Replacing a certificate writes new file names, so Traefik notices. It is served within seconds, without a restart.
 
 Traefik picks certificates by server name across all hosts. An uploaded certificate that also covers an ACME host wins or competes there; the host page warns about it and shows what is really served.
+
+### When CrowdSec is down
+
+A host with the WAF on either blocks visitors or keeps serving without inspection. Admins set the default under Settings; Operators can override it per host. Path routes follow their host.
+
+- The two choices are two middlewares in the file provider, `waf@file` and `waf-serve-on-outage@file`. They differ only in `crowdsecAppsecUnreachableBlock`.
+- Both count as the WAF in the rule that every route needs the WAF or LAN-only.
+- Both use `updateMaxFailure: -1`, so the ban list in Traefik's memory stays in use when it can't be refreshed. A restart of Traefik during the outage loses it.
+- If only the ban list API fails while inspection still works, hosts stay up in both cases.
+- If CrowdSec hangs instead of stopping, each request waits for the plugin's timeout (10 seconds) before the choice applies.
 
 ### Statistics
 
@@ -188,10 +201,11 @@ For country figures on hosts without geo rules, add a geoblock middleware with `
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, security headers, compression, certificate choice
+- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, CrowdSec outage choice, security headers, compression, certificate choice
 - **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only
+- **RoutingSettings**: one row with the defaults for all hosts
 - **WafPolicy**: later; today the WAF is on or off per host
 - **User**: identity, role, enabled
 - **TrafficBucket**: time, resolution, host, outcome, country, requests, bytes, latency
@@ -257,6 +271,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **Geo `mode: block` does no lookup.** It only reads a country header set by an earlier middleware. Used alone with `banIfError: true`, it blocks everyone. It must follow `geo-enrich`.
 - **Traefik's file provider reads subdirectories but doesn't watch them.** That is why the certificate volume is the top directory and the hand-written files are in `static`. After editing those, run `docker compose kill -s HUP traefik`.
 - **A router's own `tls` section replaces the entry point's.** Generated routers therefore always carry one.
+- **The bouncer plugin shares state between all its instances.** Settings such as `updateMaxFailure` are taken from whichever instance starts first, so they must be the same in every WAF middleware.
 - **Traefik polls less often while it gets errors.** The very first host can take up to a minute to appear.
 - **`allowPrivate` defaults to false**, which blocks LAN clients.
 - **Geo blocking and Let's Encrypt:** validation comes from several countries. The DNS challenge avoids that. The HTTP challenge is answered by Traefik itself on port 80, before any geo middleware, but a firewall with country rules in front would still break it.
@@ -270,7 +285,6 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - Whether the proposed retention times are right
 - Who rotates the access log: a small logrotate sidecar is the likely answer
 - Whether the non-root app user can read the log volume (check in the spike)
-- Fail open or closed when CrowdSec is unreachable
 - How to apply WAF changes: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
 - LAPI credentials: a bouncer key can read decisions; adding or removing them needs machine credentials (verify)
 - Which of the hosts can be LAN/VPN only

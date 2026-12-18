@@ -11,6 +11,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<ProxyHost> Hosts => Set<ProxyHost>();
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
+    public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -23,6 +24,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         {
             e.Property(h => h.Id).ValueGeneratedNever();
             e.Property(h => h.CertificateSource).HasConversion<string>();
+            e.Property(h => h.CrowdSecOutage).HasConversion<string>();
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(h => h.Routes).WithOne().HasForeignKey(r => r.HostId).OnDelete(DeleteBehavior.Cascade);
@@ -33,6 +35,13 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(r => r.Id).ValueGeneratedNever();
             e.HasIndex(r => new { r.HostId, r.PathPrefix }).IsUnique();
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(r => r.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<RoutingSettings>(e =>
+        {
+            e.ToTable("Settings");
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.CrowdSecOutage).HasConversion<string>();
+            e.HasData(new RoutingSettings());
         });
         builder.Entity<AccessPolicy>(e =>
         {
@@ -63,6 +72,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
 
     public async Task<RoutingState> LoadRoutingAsync(CancellationToken ct) => new()
     {
+        Settings = await Settings.SingleAsync(ct),
         Hosts = await Hosts.Include(h => h.Routes.OrderBy(r => r.PathPrefix)).OrderBy(h => h.Name).ThenBy(h => h.Id).ToListAsync(ct),
         Policies = await AccessPolicies.OrderBy(p => p.Name).ToListAsync(ct),
         Certificates = await Certificates.OrderBy(c => c.Name).ToListAsync(ct),

@@ -24,6 +24,8 @@ public sealed class HostInput
     public bool Enabled { get; set; } = true;
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
+    [EnumDataType(typeof(OutageAction))]
+    public OutageAction? CrowdSecOutage { get; set; }
     public bool SecureHeaders { get; set; } = true;
     public bool Compress { get; set; }
 
@@ -40,6 +42,7 @@ public sealed class HostInput
         Enabled = host.Enabled,
         AccessPolicyId = host.AccessPolicyId,
         WafEnabled = host.WafEnabled,
+        CrowdSecOutage = host.CrowdSecOutage,
         SecureHeaders = host.SecureHeaders,
         Compress = host.Compress,
         Certificate = host.CertificateSource == CertificateSource.Uploaded ? $"uploaded:{host.CertificateId}"
@@ -62,6 +65,7 @@ public sealed class HostInput
         host.Enabled = Enabled;
         host.AccessPolicyId = AccessPolicyId;
         host.WafEnabled = WafEnabled;
+        host.CrowdSecOutage = CrowdSecOutage;
         host.SecureHeaders = SecureHeaders;
         host.Compress = Compress;
 
@@ -94,11 +98,14 @@ public abstract class HostFormPage(GateDbContext db, GateOptions options) : Page
     [BindProperty] public HostInput Input { get; set; } = new();
 
     public List<AccessPolicy> Policies { get; private set; } = [];
+    public OutageAction DefaultOutage { get; private set; }
     public List<SelectListItem> CertificateChoices { get; } = [];
 
     protected async Task LoadChoicesAsync(CancellationToken ct)
     {
         Policies = await db.AccessPolicies.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
+
+        DefaultOutage = await db.Settings.Select(s => s.CrowdSecOutage).SingleAsync(ct);
 
         var acme = new SelectListGroup { Name = "Automatic (ACME)" };
         foreach (var resolver in options.CertResolvers)

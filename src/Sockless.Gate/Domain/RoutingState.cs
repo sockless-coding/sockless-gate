@@ -22,9 +22,12 @@ public sealed record RoutingLimits(
 /// <summary>Everything that decides the Traefik config. Rules here hold for every change and every poll.</summary>
 public sealed partial class RoutingState
 {
+    public RoutingSettings Settings { get; init; } = new();
     public List<ProxyHost> Hosts { get; init; } = [];
     public List<AccessPolicy> Policies { get; init; } = [];
     public List<Certificate> Certificates { get; init; } = [];
+
+    public OutageAction CrowdSecOutage(ProxyHost host) => host.CrowdSecOutage ?? Settings.CrowdSecOutage;
 
     public AccessPolicy? Policy(Guid id) => Policies.Find(p => p.Id == id);
     public Certificate? Certificate(Guid? id) => Certificates.Find(c => c.Id == id);

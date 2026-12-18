@@ -4,7 +4,7 @@ http:
   middlewares:
     waf:
       plugin:
-        bouncer:
+        bouncer: &bouncer
           enabled: true
           crowdsecMode: stream
           crowdsecLapiScheme: http
@@ -12,8 +12,18 @@ http:
           crowdsecLapiKeyFile: /run/secrets/bouncer_key
           crowdsecAppsecEnabled: true
           crowdsecAppsecHost: crowdsec:7422
-          crowdsecAppsecUnreachableBlock: true   # fail closed; see Open in docs/DESIGN.md
+          crowdsecAppsecUnreachableBlock: true   # blocks visitors while CrowdSec is down
+          # When the ban list can't be refreshed, keep using the one in memory. The plugin shares this setting between
+          # all its instances, so it must not decide whether a site is up. The line above does that, per middleware.
+          updateMaxFailure: -1
           remediationHeadersCustomName: X-Gate-Remediation
+
+    # The same, for hosts that should stay up without inspection while CrowdSec is down.
+    waf-serve-on-outage:
+      plugin:
+        bouncer:
+          <<: *bouncer
+          crowdsecAppsecUnreachableBlock: false
 
     # Looks up the country and never blocks. The geo policies made in Sockless Gate run after this one and block.
     geo-enrich:

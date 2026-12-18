@@ -27,6 +27,10 @@
                 <hr>
                 <a href="/users" aria-current="@Current("Users")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>Users</a>
             }
+            @if (User.Can(Capabilities.ManageSettings))
+            {
+                <a href="/settings" aria-current="@Current("Settings")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cog-6-tooth"/></svg>Settings</a>
+            }
             @if (User.Can(Capabilities.ReadAudit))
             {
                 <a href="/audit" aria-current="@Current("Audit")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#clipboard-document-list"/></svg>Audit log</a>

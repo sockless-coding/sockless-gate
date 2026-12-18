@@ -49,6 +49,7 @@ For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Ano
 - **Back up** the volumes `db`, `gate-keys` and `acme`, and the `deploy` folder. Without `gate-keys`, uploaded private keys can't be read.
 - **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
 - **If the admin page is unreachable**, check `traefik/dynamic/gate.yml`. It doesn't depend on Sockless Gate.
+- **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.
 - **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.
 
 ## Develop

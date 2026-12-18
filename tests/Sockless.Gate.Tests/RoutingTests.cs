@@ -152,6 +152,25 @@ public class RoutingTests
     }
 
     [Fact]
+    public void A_host_can_override_what_happens_when_crowdsec_is_down()
+    {
+        string WafOf(OutageAction general, OutageAction? own)
+        {
+            var host = Host();
+            host.CrowdSecOutage = own;
+            var state = new RoutingState { Settings = new() { CrowdSecOutage = general }, Hosts = [host], Policies = [Public] };
+            var document = TraefikConfigGenerator.Generate(state);
+            Assert.Empty(TraefikConfigGenerator.Check(document));
+            return Assert.Single(document.Http.Routers!.Values.Single().Middlewares, m => m.StartsWith("waf"));
+        }
+
+        Assert.Equal("waf@file", WafOf(OutageAction.Block, null));
+        Assert.Equal("waf-serve-on-outage@file", WafOf(OutageAction.Serve, null));
+        Assert.Equal("waf-serve-on-outage@file", WafOf(OutageAction.Block, OutageAction.Serve));
+        Assert.Equal("waf@file", WafOf(OutageAction.Serve, OutageAction.Block));
+    }
+
+    [Fact]
     public void The_final_check_rejects_unprotected_routers()
     {
         var document = TraefikConfigGenerator.Generate(State(Host()));

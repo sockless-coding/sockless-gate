@@ -1,0 +1,26 @@
+@page "/settings"
+@model EditSettingsModel
+@using Sockless.Gate.Features.Settings
+@{ ViewData["Title"] = "Settings"; ViewData["Section"] = "Settings"; }
+<div class="page-header"><div><h1>Settings</h1><p>General settings for all hosts.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <h2>When CrowdSec is down</h2>
+        <p class="secondary">CrowdSec inspects requests for every host with the firewall on. This decides what happens while Traefik can't reach it. A host can make its own choice.</p>
+        <div class="field">
+            <label asp-for="Input.CrowdSecOutage">What to do</label>
+            <select asp-for="Input.CrowdSecOutage">
+                <option value="Block">Block visitors: nothing gets through uninspected</option>
+                <option value="Serve">Keep serving: sites stay up without inspection</option>
+            </select>
+            <p class="hint">Bans that Traefik already knows, geo rules and LAN-only rules apply either way.</p>
+            <field-error for="Input.CrowdSecOutage" />
+        </div>
+        @if (Model.Exceptions.Count > 0)
+        {
+            <p>Hosts with their own choice: @string.Join(", ", Model.Exceptions.Select(e => $"{e.Name} ({(e.Action == OutageAction.Block ? "block" : "keep serving")})")).</p>
+        }
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save settings</button></div>
+</form>

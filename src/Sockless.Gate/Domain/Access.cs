@@ -11,6 +11,7 @@ public static class Capabilities
     public const string ManageHosts = "manage-hosts";
     public const string ManagePolicies = "manage-policies";
     public const string ManageCertificates = "manage-certificates";
+    public const string ManageSettings = "manage-settings";
     public const string ManageUsers = "manage-users";
     public const string ReadAudit = "read-audit";
 
@@ -20,6 +21,7 @@ public static class Capabilities
         [ManageHosts] = [Role.Operator, Role.Admin],
         [ManagePolicies] = [Role.Admin],
         [ManageCertificates] = [Role.Admin],
+        [ManageSettings] = [Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };
