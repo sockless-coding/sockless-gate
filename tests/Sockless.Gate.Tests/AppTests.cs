@@ -90,7 +90,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
         string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password", "/account/two-factor"];
         string[] operators = ["/bans", "/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
-        string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
+        string[] admins = [$"{host}/exceptions", "/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
         await ExpectAsync(@operator, [.. everyone, .. operators], admins);

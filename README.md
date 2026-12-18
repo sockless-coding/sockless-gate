@@ -54,7 +54,7 @@ For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Ano
 | Strict | Also SQL injection, scripting, path traversal and similar attacks | Sites where an occasional refused request is acceptable |
 | Strict for Nextcloud | The same, with the exceptions Nextcloud needs | Nextcloud |
 
-Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it.
+Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it. An Admin can then choose **Allow this** to skip those rules, for one path or the whole site. Only do that when you know the request was harmless.
 
 ## Operate
 

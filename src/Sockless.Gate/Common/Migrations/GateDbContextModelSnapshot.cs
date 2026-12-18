@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218200401_BlockedRequestRule";
+    public override string LastMigrationId => "20261218202931_RuleExceptions";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -481,6 +481,34 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     });
             });
 
+        modelBuilder.Entity("Sockless.Gate.Domain.RuleException", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("PathPrefix")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Rule")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("HostId", "Rule", "PathPrefix")
+                    .IsUnique();
+
+                b.ToTable("RuleExceptions");
+            });
+
         modelBuilder.Entity("Sockless.Gate.Domain.TrafficBucket", b =>
             {
                 b.Property<int>("Size")
@@ -590,8 +618,19 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
+        modelBuilder.Entity("Sockless.Gate.Domain.RuleException", b =>
+            {
+                b.HasOne("Sockless.Gate.Domain.ProxyHost", null)
+                    .WithMany("Exceptions")
+                    .HasForeignKey("HostId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
         modelBuilder.Entity("Sockless.Gate.Domain.ProxyHost", b =>
             {
+                b.Navigation("Exceptions");
+
                 b.Navigation("Routes");
             });
 #pragma warning restore 612, 618

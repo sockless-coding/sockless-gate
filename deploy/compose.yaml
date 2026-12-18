@@ -54,6 +54,7 @@ services:
       - ./crowdsec/appsec-rules/gate.yaml:/etc/crowdsec/appsec-rules/gate.yaml:ro
       - ./crowdsec/appsec-rules/gate-no-exceptions.yaml:/etc/crowdsec/appsec-rules/gate-no-exceptions.yaml:ro
       - ./crowdsec/appsec-rules/gate-limits.yaml:/etc/crowdsec/appsec-rules/gate-limits.yaml:ro
+      - ./crowdsec/appsec-configs/gate-exceptions.yaml:/etc/crowdsec/appsec-configs/gate-exceptions.yaml:ro
       - ./crowdsec/appsec-configs/gate-standard.yaml:/etc/crowdsec/appsec-configs/gate-standard.yaml:ro
       - ./crowdsec/appsec-configs/gate-strict.yaml:/etc/crowdsec/appsec-configs/gate-strict.yaml:ro
       - ./crowdsec/appsec-configs/gate-strict-nextcloud.yaml:/etc/crowdsec/appsec-configs/gate-strict-nextcloud.yaml:ro

@@ -1,0 +1,68 @@
+@page "/hosts/{hostId:guid}/exceptions"
+@model EditExceptionsModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Firewall exceptions"; ViewData["Section"] = "Hosts"; }
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / <a href="/hosts/@Model.HostId">@Model.Host.Name</a> / Firewall exceptions</p>
+<div class="page-header"><div><h1>Firewall exceptions</h1><p>Rules the firewall skips on @Model.Host.Name, because they refuse normal use. All other rules stay on.</p></div></div>
+@if (!Model.Host.WafEnabled)
+{
+    <p class="callout">The firewall is off for this host, so exceptions have no effect now.</p>
+}
+@if (Model.Host.Exceptions.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Rule</th><th>Looks for</th><th>Skipped on</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var exception in Model.Host.Exceptions.OrderBy(e => e.PathPrefix).ThenBy(e => e.Rule))
+            {
+                <tr>
+                    <td class="mono">@exception.ShortRule</td>
+                    <td>@(exception.Description == "" ? "–" : exception.Description)</td>
+                    <td>@if (exception.PathPrefix == "") { <span class="badge warning">Whole site</span> } else { <span class="mono">@exception.PathPrefix</span> }</td>
+                    <td class="row-actions">
+                        <form method="post" asp-page-handler="Remove" asp-route-hostId="@Model.HostId" asp-route-request="">
+                            <input type="hidden" name="exceptionId" value="@exception.Id">
+                            <button class="btn" type="submit" aria-label="Turn rule @exception.ShortRule back on">Turn back on</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <h2>Add an exception</h2>
+        @if (Model.Blocked is { } blocked)
+        {
+            <p>This request was refused: <span class="mono">@blocked.Method @blocked.Path</span></p>
+            @if (Model.BlockedBy.Count > 0)
+            {
+                <ul>@foreach (var (rule, description) in Model.BlockedBy) { <li><span class="mono">@rule.Split('/')[^1]</span> @description</li> }</ul>
+                <p class="callout warning">Only continue if you know this request was harmless. If several rules refused it, all of them have to be skipped before it gets through.</p>
+            }
+            else
+            {
+                <p class="callout warning">It wasn't refused by a rule that can be switched off.</p>
+            }
+        }
+        <div class="columns">
+            <div class="field">
+                <label asp-for="Input.Rules">Rules to skip</label>
+                <input asp-for="Input.Rules" type="text" placeholder="941100, 941110" autocapitalize="off" spellcheck="false">
+                <p class="hint">The numbers or names shown under <a href="/blocked?hostId=@Model.HostId&reason=Firewall">Blocked requests</a>, separated by commas.</p>
+                <field-error for="Input.Rules" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.PathPrefix">Only on this path</label>
+                <input asp-for="Input.PathPrefix" type="text" placeholder="/wiki/save" autocapitalize="off" spellcheck="false">
+                <p class="hint">Also covers everything below it. Leave empty for the whole site, which is less safe.</p>
+                <field-error for="Input.PathPrefix" />
+            </div>
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Add exception</button><a class="btn" href="/hosts/@Model.HostId">Back to host</a></div>
+</form>

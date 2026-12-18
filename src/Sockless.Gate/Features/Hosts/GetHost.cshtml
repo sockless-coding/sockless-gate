@@ -34,6 +34,15 @@
         {
             <dt>When CrowdSec is down</dt><dd>@(Model.State.CrowdSecOutage(host) == OutageAction.Block ? "Block visitors" : "Keep serving without inspection")@(host.CrowdSecOutage is null ? " (general setting)" : "")</dd>
         }
+        @if (host.WafEnabled)
+        {
+            <dt>Firewall exceptions</dt>
+            <dd>
+                @if (host.Exceptions.Count == 0) { <text>None</text> }
+                @foreach (var exception in host.Exceptions) { <div><span class="mono">@exception.ShortRule</span> on @(exception.PathPrefix == "" ? "the whole site" : exception.PathPrefix)</div> }
+                @if (User.Can(Capabilities.ManageFirewallRules)) { <a href="/hosts/@host.Id/exceptions">Manage exceptions</a> }
+            </dd>
+        }
         <dt>Security headers</dt><dd>@OnOff(host.SecureHeaders)</dd>
         <dt>Compression</dt><dd>@OnOff(host.Compress)</dd>
     </dl>

@@ -31,7 +31,14 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(h => h.FirewallLevel).HasConversion<string>().HasDefaultValue(FirewallLevel.Standard);
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
+            e.HasMany(h => h.Exceptions).WithOne().HasForeignKey(x => x.HostId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(h => h.Routes).WithOne().HasForeignKey(r => r.HostId).OnDelete(DeleteBehavior.Cascade);
+        });
+        builder.Entity<RuleException>(e =>
+        {
+            e.ToTable("RuleExceptions");
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => new { x.HostId, x.Rule, x.PathPrefix }).IsUnique();
         });
         builder.Entity<HostRoute>(e =>
         {
@@ -85,7 +92,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public async Task<RoutingState> LoadRoutingAsync(CancellationToken ct) => new()
     {
         Settings = await Settings.SingleAsync(ct),
-        Hosts = await Hosts.Include(h => h.Routes.OrderBy(r => r.PathPrefix)).OrderBy(h => h.Name).ThenBy(h => h.Id).ToListAsync(ct),
+        Hosts = await Hosts.Include(h => h.Routes.OrderBy(r => r.PathPrefix)).Include(h => h.Exceptions.OrderBy(x => x.PathPrefix).ThenBy(x => x.Rule)).AsSplitQuery().OrderBy(h => h.Name).ThenBy(h => h.Id).ToListAsync(ct),
         Policies = await AccessPolicies.OrderBy(p => p.Name).ToListAsync(ct),
         Certificates = await Certificates.OrderBy(c => c.Name).ToListAsync(ct),
     };
