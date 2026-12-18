@@ -56,9 +56,28 @@ For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Ano
 
 Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it. An Admin can then choose **Allow this** to skip those rules, for one path or the whole site. Only do that when you know the request was harmless.
 
+## Back up and restore
+
+Both scripts are in `deploy/` and need only Docker and a shell.
+
+```
+./backup.sh
+./restore.sh backups/sockless-gate-20261218-030000.tar.gz
+```
+
+- **A backup** is one file with the database, the encryption keys, the automatic certificates and your settings. Sites stay online. The newest 14 are kept in `deploy/backups`; set `BACKUP_DIR` and `KEEP` to change that.
+- **The file contains passwords and private keys.** Anyone who has it can take over this installation. Store copies on another machine, and encrypt them if others can reach it.
+- **Every night at 3:** add this with `crontab -e`, with your own path:
+
+  ```
+  0 3 * * * /srv/sockless-gate/deploy/backup.sh
+  ```
+
+- **A restore** works on this server or a new one. On a new one, get the same or a newer version from Git first; you don't need to fill in `.env`. It replaces everything, including users and passwords, and saves what was there as `before-restore-...`. Sites are down for about a minute.
+- **Not included:** the access log, CrowdSec's current bans, and the country database, which is downloaded again.
+
 ## Operate
 
-- **Back up** the volumes `db`, `gate-keys` and `acme`, and the `deploy` folder. Without `gate-keys`, uploaded private keys can't be read.
 - **After editing** `crowdsec/`, run `docker compose restart crowdsec`.
 - **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
 - **If you lose your phone**, sign in with a recovery code, or ask another Admin to turn two-factor sign-in off for you. If you are the only Admin, run this in `deploy/`, with your username:
