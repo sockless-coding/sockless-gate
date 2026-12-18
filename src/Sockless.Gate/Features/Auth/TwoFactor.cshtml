@@ -1,0 +1,56 @@
+@page "/account/two-factor"
+@model TwoFactorModel
+@using Sockless.Gate.Features.Auth
+@{ ViewData["Title"] = "Two-factor sign-in"; ViewData["Section"] = "Account"; }
+<p class="breadcrumbs"><a href="/account/password">Account</a> / Two-factor sign-in</p>
+<div class="page-header">
+    <div><h1>Two-factor sign-in</h1><p>Besides your password, you enter a code from an app on your phone.</p></div>
+    <span class="badge @(Model.IsOn ? "success" : "")">@(Model.IsOn ? "On" : "Off")</span>
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.NewCodes.Count > 0)
+{
+    <section class="card">
+        <h2>Your recovery codes</h2>
+        <p class="callout warning">Save these now, for example in your password manager. They are not shown again. Each one works once, in place of a code from your phone.</p>
+        <ul class="codes">@foreach (var code in Model.NewCodes) { <li class="mono">@code</li> }</ul>
+        <a class="btn" href="/account/two-factor">I have saved them</a>
+    </section>
+}
+else if (Model.IsOn)
+{
+    <form method="post" class="card">
+        <h2>Recovery codes</h2>
+        <p>@Model.CodesLeft of them are left. Making new ones cancels the old ones.</p>
+        <div class="field"><label for="codes-password">Your password</label><input id="codes-password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn" type="submit" asp-page-handler="Codes">Make new recovery codes</button>
+    </form>
+    <form method="post" class="card">
+        <h2>Turn off</h2>
+        <p>To move to a new phone, turn it off and on again.</p>
+        <div class="field"><label for="off-password">Your password</label><input id="off-password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn danger" type="submit" asp-page-handler="Off">Turn off two-factor sign-in</button>
+    </form>
+}
+else if (Model.PendingKey is { } key)
+{
+    <section class="card">
+        <h2>1. Add it to your app</h2>
+        <p>Scan this with an authenticator app, such as Microsoft Authenticator, Google Authenticator or your password manager.</p>
+        <svg class="qr" viewBox="0 0 @Model.QrSize @Model.QrSize" role="img" aria-label="QR code for your authenticator app" shape-rendering="crispEdges"><rect width="100%" height="100%" /><path d="@Model.QrPath" /></svg>
+        <p class="secondary">Can't scan it? Enter this key by hand: <span class="mono">@key</span></p>
+    </section>
+    <form method="post" class="card">
+        <h2>2. Enter the code it shows</h2>
+        <div class="field"><label for="code">Code</label><input id="code" name="code" type="text" inputmode="numeric" autocomplete="one-time-code" required></div>
+        <button class="btn primary" type="submit" asp-page-handler="Confirm">Turn on</button>
+    </form>
+}
+else
+{
+    <form method="post" class="card">
+        <p>Someone who learns your password then still can't sign in. You need an authenticator app on your phone or in your password manager.</p>
+        <div class="field"><label for="start-password">Your password</label><input id="start-password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn primary" type="submit" asp-page-handler="Start">Set up</button>
+    </form>
+}

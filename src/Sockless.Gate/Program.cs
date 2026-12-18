@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.DataProtection;
 using Microsoft.AspNetCore.DataProtection.KeyManagement;
@@ -42,7 +43,7 @@ services.AddIdentityCore<GateUser>(identity =>
         identity.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
         identity.SignIn.RequireConfirmedAccount = true; // "confirmed" means enabled, see EnabledUsersOnly
     })
-    .AddEntityFrameworkStores<GateDbContext>().AddSignInManager().AddDefaultTokenProviders()
+    .AddUserStore<GateUserStore>().AddSignInManager().AddDefaultTokenProviders()
     .AddClaimsPrincipalFactory<GateClaimsFactory>();
 services.AddScoped<IUserConfirmation<GateUser>, EnabledUsersOnly>();
 services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero); // role changes apply at once
@@ -54,6 +55,12 @@ services.ConfigureApplicationCookie(cookie =>
     cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
     cookie.LoginPath = "/sign-in";
     cookie.AccessDeniedPath = "/access-denied";
+});
+// Holds only "this user's password was right" while the second step is open.
+services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, cookie =>
+{
+    cookie.Cookie.Name = "sockless-gate-step2";
+    cookie.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
 
 // Deny by default: without its own policy, an endpoint still needs a signed-in user with a known role.

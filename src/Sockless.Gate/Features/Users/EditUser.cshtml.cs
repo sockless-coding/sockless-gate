@@ -23,10 +23,13 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
 
         [StringLength(256), DataType(DataType.Password)]
         public string? Password { get; set; }
+        public bool TurnOffTwoFactor { get; set; }
     }
 
     [BindProperty(SupportsGet = true)] public Guid? Id { get; set; }
     [BindProperty] public UserInput Input { get; set; } = new();
+
+    public bool HasTwoFactor { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -34,12 +37,14 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
             return Page();
         if (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == Id, ct) is not { } user)
             return NotFound();
+        HasTwoFactor = user.TwoFactorEnabled;
         Input = new() { UserName = user.UserName!, Role = user.Role, Enabled = user.Enabled };
         return Page();
     }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
+        HasTwoFactor = Id is not null && await db.Users.AnyAsync(u => u.Id == Id && u.TwoFactorEnabled, ct);
         if (Id is null && string.IsNullOrEmpty(Input.Password))
             ModelState.AddModelError("Input.Password", "Enter a password.");
         if (!ModelState.IsValid)
@@ -77,6 +82,8 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
             // The new stamp ends the user's sessions, so a lower role or a disabled account takes effect at once.
             if (!Succeeded(await users.UpdateAsync(user)) || !Succeeded(await users.UpdateSecurityStampAsync(user)))
                 return Page();
+            if (Input.TurnOffTwoFactor && user.TwoFactorEnabled)
+                await users.TurnOffTwoFactorAsync(user);
             if (!string.IsNullOrEmpty(Input.Password) &&
                 !Succeeded(await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), Input.Password)))
                 return Page();

@@ -43,7 +43,7 @@
         </nav>
         <nav class="nav account" aria-label="Account">
             <a href="/account/password" aria-current="@Current("Account")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user-circle"/></svg>@User.Identity?.Name</a>
-            <form method="post" action="/sign-out"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
+            <form method="post" action="/sign-out" asp-antiforgery="true"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
         </nav>
     </header>
     <div class="column">

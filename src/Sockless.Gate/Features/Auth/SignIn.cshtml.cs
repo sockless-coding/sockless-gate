@@ -47,6 +47,8 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
                 await db.SaveChangesAsync(ct);
             }
 
+            if (result.RequiresTwoFactor)
+                return RedirectToPage("/Auth/SignInCode", new { ReturnUrl });
             if (result.Succeeded)
                 return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
         }
