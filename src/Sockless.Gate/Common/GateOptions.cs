@@ -32,6 +32,12 @@ public sealed class GateOptions
     /// <summary>host:port used to see which certificate Traefik really serves.</summary>
     public string TraefikTlsEndpoint { get; set; } = "traefik:443";
 
+    public string CrowdSecApiUrl { get; set; } = "http://crowdsec:8080";
+    public string CrowdSecLogin { get; set; } = "gate";
+
+    /// <summary>Password of Gate's CrowdSec login. Without it, bans and firewall rules are not shown.</summary>
+    public string CrowdSecPassword { get; set; } = "";
+
     /// <summary>Traefik's JSON access log, the source of all statistics.</summary>
     public string AccessLogPath { get; set; } = "/var/log/traefik/access.log";
 

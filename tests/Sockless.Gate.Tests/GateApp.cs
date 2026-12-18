@@ -25,7 +25,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"gate_{Guid.NewGuid():N}", Pooling = false }.ToString();
 }
 
-public sealed class GateApp(string connectionString) : WebApplicationFactory<Program>
+public sealed class GateApp(string connectionString, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
 {
     public const string ConfigKey = "test-key-that-is-long-enough";
     public const string SetupCode = "test-setup-code-0001";
@@ -56,6 +56,8 @@ public sealed class GateApp(string connectionString) : WebApplicationFactory<Pro
             ["Gate:CertResolvers:1:Name"] = "corp",
             ["Gate:CertResolvers:1:Label"] = "Company CA",
         })
+            builder.UseSetting(key, value);
+        foreach (var (key, value) in settings ?? [])
             builder.UseSetting(key, value);
     }
 

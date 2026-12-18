@@ -12,6 +12,7 @@ using Sockless.Gate.Domain;
 using Sockless.Gate.Features.Certificates;
 using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
+using Sockless.Gate.Integrations.CrowdSec;
 using Sockless.Gate.Integrations.Traefik;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -75,6 +76,14 @@ services.AddHttpClient<TraefikApi>((provider, http) =>
     http.BaseAddress = new Uri(provider.GetRequiredService<IOptions<GateOptions>>().Value.TraefikApiUrl.TrimEnd('/') + "/");
     http.Timeout = TimeSpan.FromSeconds(3);
 });
+services.AddSingleton<CrowdSecToken>();
+services.AddHttpClient<CrowdSecApi>((provider, http) =>
+{
+    http.BaseAddress = new Uri(provider.GetRequiredService<IOptions<GateOptions>>().Value.CrowdSecApiUrl.TrimEnd('/') + "/");
+    http.DefaultRequestHeaders.UserAgent.ParseAdd("sockless-gate/1.0"); // CrowdSec refuses logins without name/version
+    http.Timeout = TimeSpan.FromSeconds(5);
+});
+services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();
 services.AddSingleton<CollectStatistics>().AddHostedService(provider => provider.GetRequiredService<CollectStatistics>());

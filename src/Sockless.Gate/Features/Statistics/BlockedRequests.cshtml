@@ -45,9 +45,9 @@ else
                 <tr>
                     <td class="mono">@row.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</td>
                     <td><a href="/overview/@row.HostId">@row.Host</a></td>
-                    <td>@row.Outcome.Label()</td>
+                    <td>@row.Outcome.Label()@if (row.Rule is not null) { <div class="small secondary">@row.Rule</div> }</td>
                     <td>@StatisticsQuery.CountryName(row.Country)</td>
-                    @if (Model.ShowAddresses) { <td class="mono">@row.ClientIp</td> }
+                    @if (Model.ShowAddresses) { <td class="mono nowrap">@row.ClientIp</td> }
                     <td class="mono">@row.Method @row.Path</td>
                 </tr>
             }

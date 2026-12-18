@@ -6,6 +6,7 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 - **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
+- **Bans:** who CrowdSec keeps out and why, and a button to lift a ban.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 Sockless Gate is never in the request path. Traefik polls it for configuration and keeps serving if it is down.
@@ -53,7 +54,7 @@ For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Ano
 | Strict | Also SQL injection, scripting, path traversal and similar attacks | Sites where an occasional refused request is acceptable |
 | Strict for Nextcloud | The same, with the exceptions Nextcloud needs | Nextcloud |
 
-Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, `docker compose exec crowdsec cscli alerts list` shows why.
+Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it.
 
 ## Operate
 

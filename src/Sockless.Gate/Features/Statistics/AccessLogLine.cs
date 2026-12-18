@@ -83,11 +83,13 @@ public sealed record AccessLogLine(
     {
         var path = Text(line, "RequestPath");
         var end = path.AsSpan().IndexOfAny('?', '#');
-        return Clean(end < 0 ? path : path[..end], MaxPath);
+        return CleanPath(end < 0 ? path : path[..end]);
     }
 
+    internal static string CleanPath(string path) => Clean(path, MaxPath);
+
     /// <summary>PostgreSQL refuses some characters, and one bad line must not stop the rest.</summary>
-    private static string Clean(string text, int length) =>
+    internal static string Clean(string text, int length) =>
         string.Concat((text.Length > length ? text[..length] : text).Select(c => char.IsControl(c) || char.IsSurrogate(c) ? '\uFFFD' : c));
 
     private static string Text(JsonElement line, string name) =>

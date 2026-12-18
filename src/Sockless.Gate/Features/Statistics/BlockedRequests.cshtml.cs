@@ -17,7 +17,7 @@ public sealed class BlockedRequestsModel(GateDbContext db) : PageModel
     private const int PageSize = 50;
 
     public sealed record Row(
-        long Id, DateTimeOffset At, Guid HostId, string Host, Outcome Outcome, string Country, string Method, string Path, string? ClientIp);
+        long Id, DateTimeOffset At, Guid HostId, string Host, Outcome Outcome, string Country, string Method, string Path, string? Rule, string? ClientIp);
 
     [BindProperty(SupportsGet = true)] public Guid? HostId { get; set; }
     [BindProperty(SupportsGet = true)] public Outcome? Reason { get; set; }
@@ -39,7 +39,7 @@ public sealed class BlockedRequestsModel(GateDbContext db) : PageModel
             .Join(db.Hosts, b => b.HostId, h => h.Id, (b, h) => new { Request = b, h.Name })
             .OrderByDescending(x => x.Request.Id).Take(PageSize + 1)
             .Select(x => new Row(x.Request.Id, x.Request.At, x.Request.HostId, x.Name, x.Request.Outcome, x.Request.Country,
-                x.Request.Method, x.Request.Path, addresses ? x.Request.ClientIp : null))
+                x.Request.Method, x.Request.Path, x.Request.Rule, addresses ? x.Request.ClientIp : null))
             .ToListAsync(ct);
         if (Rows.Count > PageSize)
         {
