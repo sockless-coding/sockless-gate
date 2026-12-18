@@ -22,6 +22,10 @@
             <a href="/overview" aria-current="@Current("Overview")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-bar"/></svg>Overview</a>
             <a href="/hosts" aria-current="@Current("Hosts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Hosts</a>
             <a href="/policies" aria-current="@Current("Policies")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>Access policies</a>
+            @if (User.Can(Capabilities.ManageBans))
+            {
+                <a href="/bans" aria-current="@Current("Bans")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#no-symbol"/></svg>Bans</a>
+            }
             <a href="/certificates" aria-current="@Current("Certificates")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>Certificates</a>
             @if (User.Can(Capabilities.ManageUsers))
             {

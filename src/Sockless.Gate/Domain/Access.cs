@@ -9,6 +9,7 @@ public static class Capabilities
 {
     public const string View = "view";
     public const string ViewClientIps = "view-client-ips";
+    public const string ManageBans = "manage-bans";
     public const string ManageHosts = "manage-hosts";
     public const string ManagePolicies = "manage-policies";
     public const string ManageCertificates = "manage-certificates";
@@ -20,6 +21,7 @@ public static class Capabilities
     {
         [View] = [Role.Viewer, Role.Operator, Role.Admin],
         [ViewClientIps] = [Role.Operator, Role.Admin],
+        [ManageBans] = [Role.Operator, Role.Admin],
         [ManageHosts] = [Role.Operator, Role.Admin],
         [ManagePolicies] = [Role.Admin],
         [ManageCertificates] = [Role.Admin],

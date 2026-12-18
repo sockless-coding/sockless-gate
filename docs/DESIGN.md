@@ -60,8 +60,8 @@ src/Sockless.Gate/
     Audit/            audit log
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
-    Decisions/        later
-  Integrations/       Traefik API client, later CrowdSec LAPI client
+    Decisions/        list and lift bans
+  Integrations/       Traefik API client, CrowdSec LAPI client
   Domain/             entities and rules shared by slices
   Common/             database, options, sign-in, layout, RoutingChange
 tests/Sockless.Gate.Tests/
@@ -102,7 +102,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | Add, edit and remove hosts | no | yes | yes |
 | Assign existing policies to hosts | no | yes | yes |
 | Create or change policies and WAF settings | no | no | yes |
-| Add or remove CrowdSec decisions | no | yes | yes |
+| See and lift bans | no | yes | yes |
 | See certificates and expiry | yes | yes | yes |
 | Assign certificates to hosts | no | yes | yes |
 | Upload, replace and delete certificates | no | no | yes |
@@ -197,6 +197,14 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 
 **Log rotation:** `traefik/rotate.sh` runs inside Traefik's container, daily or at 100 MB, and keeps one old file. It tells Traefik to open a new file with `USR1`. A separate helper container was tried and didn't come back after Traefik restarted. If Gate is off for longer than one rotation, the requests of the missed file aren't counted.
 
+### Bans and firewall rules
+
+Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bouncer key can only read current bans; the rule behind a refused request and lifting a ban need a login. The login can change any ban, so it is used only on the internal network. CrowdSec's image creates it from `AGENT_USERNAME` and `AGENT_PASSWORD` at every start; its own agent has a separate one. Without it, or while CrowdSec is down, the pages say so and everything else works.
+
+- **Bans** (`/bans`, Operators and Admins): bans decided on this server, with reason and time left. The community blocklist is left out. Lifting a ban ends all bans of that address or range; Traefik follows within a minute. The audit log gets a shortened address, because it is kept for good.
+- An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
+- **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
+
 ### Data model
 
 - **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
@@ -206,7 +214,7 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 - **RoutingSettings**: one row with the defaults for all hosts
 - **User**: identity, role, enabled
 - **TrafficBucket**: size, start, host, outcome, country, requests, bytes, response times in eight columns
-- **BlockedRequest**: time, host, outcome, client IP, country, method, path
+- **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
 - **AuditEntry**: who changed what, when, before and after
 
@@ -256,7 +264,7 @@ Validation before a config is served: unique hostnames, valid backend URLs, know
 
 Steps 2 to 6 are done, apart from the open points of the spike. Step 1 ran with test hosts only.
 
-Second milestone: statistics collection and overview (done), and a read-only list of CrowdSec decisions. Editing WAF rules comes after that.
+Second milestone: statistics collection and overview, and a list of CrowdSec bans. Both are done. Editing WAF rules comes after that.
 
 ## Traefik and CrowdSec reference
 
@@ -282,5 +290,4 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 
 - Plain Docker Compose or Swarm (`docker stack deploy`)? The file above assumes Compose
 - How to apply custom WAF rules from the UI: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
-- LAPI credentials: a bouncer key can read decisions; adding or removing them needs machine credentials (verify)
 - Which of the hosts can be LAN/VPN only

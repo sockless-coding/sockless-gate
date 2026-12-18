@@ -45,6 +45,9 @@ services:
       # This one bans a visitor from every site after four OWASP matches. Those can be false alarms, so such a request
       # is only refused. Exploit probes and attacks visible in the access log still lead to a ban.
       DISABLE_SCENARIOS: crowdsecurity/appsec-native
+      # Adds a login for Gate, which shows and lifts bans. CrowdSec's own agent keeps a separate one.
+      AGENT_USERNAME: gate
+      AGENT_PASSWORD: ${CROWDSEC_PASSWORD:?}
       BOUNCER_KEY_traefik: ${CROWDSEC_BOUNCER_KEY:?}   # same value as secrets/bouncer_key
     volumes:
       - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
@@ -74,6 +77,7 @@ services:
       ConnectionStrings__Gate: Host=db;Database=gate;Username=gate;Password=${DB_PASSWORD:?}
       Gate__TraefikConfigKey: ${TRAEFIK_CONFIG_KEY:?}
       Gate__SetupCode: ${GATE_SETUP_CODE:-}
+      Gate__CrowdSecPassword: ${CROWDSEC_PASSWORD:?}
       Gate__KeysPath: /keys
       Gate__CertificatesPath: /certificates
       Gate__ReservedHostnames__0: ${GATE_HOSTNAME:?}

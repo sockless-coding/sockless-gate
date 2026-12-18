@@ -1,0 +1,53 @@
+@page "/bans"
+@model ListBansModel
+@using Sockless.Gate.Features.Decisions
+@{ ViewData["Title"] = "Bans"; ViewData["Section"] = "Bans"; }
+<div class="page-header">
+    <div><h1>Bans</h1><p>Visitors CrowdSec keeps out of every site with the firewall on. Times are in UTC.</p></div>
+    <a class="btn" href="/blocked?reason=Banned">Their blocked requests</a>
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (!Model.IsConfigured)
+{
+    <p class="callout warning">Sockless Gate has no CrowdSec login yet. Set CROWDSEC_PASSWORD in .env and start the stack again. Bans work without it; they just can't be shown here.</p>
+}
+else if (Model.Bans is null)
+{
+    <p class="callout warning">CrowdSec can't be reached, so bans can't be shown. Traefik keeps the bans it already knows.</p>
+}
+else if (Model.Bans.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#no-symbol"/></svg>
+        <p>Nobody is banned</p><p>CrowdSec bans visitors by itself when it recognises an attack.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Address</th><th>Country</th><th>Reason</th><th>Since</th><th>Ends in</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var ban in Model.Bans)
+            {
+                var reason = ListBansModel.Describe(ban.Reason);
+                <tr>
+                    <td class="mono nowrap">@ban.Value</td>
+                    <td>@(ban.Country == "" ? "Unknown" : CountryCodes.Name(ban.Country))</td>
+                    <td>@if (reason != "") { @reason }<div class="mono secondary">@ban.Reason</div></td>
+                    <td class="mono">@ban.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td>@ListBansModel.TimeLeft(ban.Until)</td>
+                    <td class="row-actions">
+                        <form method="post" asp-page-handler="Lift">
+                            <input type="hidden" name="scope" value="@ban.Scope">
+                            <input type="hidden" name="value" value="@ban.Value">
+                            <button class="btn" type="submit" aria-label="Lift the ban of @ban.Value">Lift ban</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="secondary small">Only bans decided on this server. Addresses on CrowdSec's community blocklist are kept out as well, but are not listed. Someone who keeps attacking is banned again.</p>

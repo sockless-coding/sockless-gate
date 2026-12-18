@@ -64,6 +64,9 @@ public sealed class BlockedRequest
     public string Country { get; init; } = "";
     public string Method { get; init; } = "";
     public string Path { get; init; } = "";
+
+    /// <summary>What the firewall objected to. Added shortly after the request, when CrowdSec has it.</summary>
+    public string? Rule { get; set; }
 }
 
 /// <summary>How far the access log has been read. There is at most one row.</summary>
