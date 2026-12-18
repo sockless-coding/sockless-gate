@@ -31,6 +31,7 @@ public sealed class ProxyHost
     public Guid? CertificateId { get; set; }
 
     public List<HostRoute> Routes { get; set; } = [];
+    public List<RuleException> Exceptions { get; set; } = [];
 
     public string PrimaryHostname => Hostnames[0];
     public string RouterName => $"{PrimaryHostname.Replace('.', '-')}-{Id.ToString("N")[..8]}";
@@ -40,6 +41,7 @@ public sealed class ProxyHost
         Name, Hostnames, BackendUrl, SkipBackendTlsVerify, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
+        Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),
     };
 }
 

@@ -10,7 +10,12 @@ public static class TraefikConfigGenerator
     public const string SecureHeaders = "secure-headers@file";
     public static readonly string[] WafMiddlewares =
         [.. from level in Enum.GetValues<FirewallLevel>() from outage in Enum.GetValues<OutageAction>() select Waf(level, outage)];
-    public static readonly string[] FileMiddlewares = [.. WafMiddlewares, LanOnly, GeoEnrich, SecureHeaders];
+
+    /// <summary>The header CrowdSec takes rule exceptions from. The plain WAF middlewares remove it first.</summary>
+    public const string RulesOffHeader = "X-Gate-Rules-Off";
+    public const string ClearRulesOff = "clear-rules-off@file";
+    public static readonly string[] WafWithExceptions = [.. WafMiddlewares.Select(WithExceptions)];
+    public static readonly string[] FileMiddlewares = [.. WafMiddlewares, .. WafWithExceptions, ClearRulesOff, LanOnly, GeoEnrich, SecureHeaders];
 
     private const string CompressName = "gate-compress";
     private const string InsecureTransport = "gate-skip-verify";
@@ -22,6 +27,8 @@ public static class TraefikConfigGenerator
         FirewallLevel.StrictNextcloud => "waf-strict-nextcloud",
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     } + (outage == OutageAction.Serve ? "-serve-on-outage@file" : "@file");
+
+    private static string WithExceptions(string waf) => waf.Replace("@file", "-with-exceptions@file");
 
     public static TraefikDocument Generate(RoutingState state)
     {
@@ -75,7 +82,22 @@ public static class TraefikConfigGenerator
                 }
             }
 
-            if (host.WafEnabled) chain.Add(Waf(host.FirewallLevel, state.CrowdSecOutage(host)));
+            if (host.WafEnabled)
+            {
+                var waf = Waf(host.FirewallLevel, state.CrowdSecOutage(host));
+                if (host.Exceptions.Count == 0)
+                {
+                    chain.Add(waf);
+                }
+                else
+                {
+                    // Set right before the inspection, replacing whatever the visitor sent, and removed right after it.
+                    var rules = $"{host.RouterName}-rules-off";
+                    middlewares.TryAdd(rules, new(Headers: new(new() { [RulesOffHeader] = string.Join(',', host.Exceptions.Select(e => $"{e.Rule}|{e.PathPrefix}")) })));
+                    chain.AddRange([rules, WithExceptions(waf), ClearRulesOff]);
+                }
+            }
+
             if (host.SecureHeaders) chain.Add(SecureHeaders);
             if (host.Compress) chain.Add(CompressName);
             if (strip is not null)
@@ -115,6 +137,9 @@ public static class TraefikConfigGenerator
             AllowedCountries: allow ? countries : null, BlockedCountries: allow ? null : countries)));
     }
 
+    private static bool SetsRulesOff(HttpSection http, string middleware) =>
+        http.Middlewares.GetValueOrDefault(middleware)?.Headers?.CustomRequestHeaders.ContainsKey(RulesOffHeader) == true;
+
     /// <summary>Last check before anything is served. It looks only at the result, so it also catches generator bugs.</summary>
     public static List<string> Check(TraefikDocument document)
     {
@@ -122,7 +147,10 @@ public static class TraefikConfigGenerator
         var http = document.Http;
         foreach (var (name, router) in http.Routers ?? [])
         {
-            if (!router.Middlewares.Any(WafMiddlewares.Contains) && !router.Middlewares.Contains(LanOnly))
+            var accepting = Array.FindIndex(router.Middlewares, WafWithExceptions.Contains);
+            if (accepting == 0 || (accepting > 0 && !SetsRulesOff(http, router.Middlewares[accepting - 1])))
+                problems.Add($"Router {name} would let visitors switch off firewall rules.");
+            if (accepting < 0 && !router.Middlewares.Any(WafMiddlewares.Contains) && !router.Middlewares.Contains(LanOnly))
                 problems.Add($"Router {name} has neither the WAF nor the LAN-only middleware.");
             foreach (var middleware in router.Middlewares.Where(m => !FileMiddlewares.Contains(m) && !http.Middlewares.ContainsKey(m)))
                 problems.Add($"Router {name} uses the unknown middleware {middleware}.");

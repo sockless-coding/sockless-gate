@@ -108,6 +108,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See certificates and expiry | yes | yes | yes |
 | Assign certificates to hosts | no | yes | yes |
 | Upload, replace and delete certificates | no | no | yes |
+| Switch off firewall rules for a host | no | no | yes |
 | Change general settings | no | no | yes |
 | Manage users and roles | no | no | yes |
 | Read the audit log | no | no | yes |
@@ -153,6 +154,16 @@ Each host with the WAF on has a level. Operators choose it per host; Standard is
 - Requests with more than 10,000 values are refused on every level. CrowdSec's default is 1,000.
 
 Coraza inside Traefik was tested as an alternative and rejected: the plugin returned errors for uploads of 10 KB and more, used 1.1 GB when idle and ran out of 4 GB under load from 20 clients.
+
+### Firewall exceptions
+
+An Admin can switch off single firewall rules for a host, or for one path of it, when they refuse normal use. A blocked request links to the form and fills it in.
+
+- CrowdSec reads its rules from files and would need a reload for every change. Instead, Traefik tells it with each request which rules to skip, in the header `X-Gate-Rules-Off` (`rule|path,rule|path`). `crowdsec/appsec-configs/gate-exceptions.yaml` applies it. Changes work within seconds, without a reload and without access to CrowdSec's files.
+- **Visitors must not be able to send that header.** The normal middlewares (`waf@file` and so on) are chains that remove it before inspecting. Only the `-with-exceptions` variants accept it. Gate uses those only for hosts with exceptions, directly after a middleware that overwrites the header, and removes it again before the backend. The final check refuses any router where that order is broken.
+- Hand-written routes must use the normal names.
+- Only rules that look for one kind of attack can be skipped: OWASP 911000 to 948999, and CrowdSec's `vpatch-` and `generic-` rules. Skipping the rules that prepare the inspection or add up the score would switch off the whole firewall.
+- A path covers itself and everything below it, not its neighbours. Path routes follow their host.
 
 ### When CrowdSec is down
 
@@ -213,6 +224,7 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only
+- **RuleException**: host, rule, path, description
 - **RoutingSettings**: one row with the defaults for all hosts
 - **User**: identity, role, enabled
 - **TrafficBucket**: size, start, host, outcome, country, requests, bytes, response times in eight columns
@@ -291,5 +303,5 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 ## Open
 
 - Plain Docker Compose or Swarm (`docker stack deploy`)? The file above assumes Compose
-- How to apply custom WAF rules from the UI: CrowdSec reads rules from files and needs a reload, so the app needs a safe way to write and reload without full Docker socket access
+- Whether custom WAF rules, beyond exceptions, are wanted in the UI. CrowdSec reads rules from files and needs a reload, so that needs a safe way to write and reload without full Docker socket access
 - Which of the hosts can be LAN/VPN only

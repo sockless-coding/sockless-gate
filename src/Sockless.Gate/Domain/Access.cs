@@ -12,6 +12,7 @@ public static class Capabilities
     public const string ManageBans = "manage-bans";
     public const string ManageHosts = "manage-hosts";
     public const string ManagePolicies = "manage-policies";
+    public const string ManageFirewallRules = "manage-firewall-rules";
     public const string ManageCertificates = "manage-certificates";
     public const string ManageSettings = "manage-settings";
     public const string ManageUsers = "manage-users";
@@ -24,6 +25,7 @@ public static class Capabilities
         [ManageBans] = [Role.Operator, Role.Admin],
         [ManageHosts] = [Role.Operator, Role.Admin],
         [ManagePolicies] = [Role.Admin],
+        [ManageFirewallRules] = [Role.Admin],
         [ManageCertificates] = [Role.Admin],
         [ManageSettings] = [Role.Admin],
         [ManageUsers] = [Role.Admin],

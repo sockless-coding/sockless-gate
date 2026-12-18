@@ -75,6 +75,19 @@ public sealed partial class RoutingState
                     message => Add(nameof(route.AccessPolicyId), $"{route.PathPrefix}: {message}"));
             }
 
+            foreach (var exception in host.Exceptions)
+            {
+                if (!RuleException.IsAllowed(exception.Rule))
+                    Add("Rules", $"'{exception.Rule}' is not a rule that can be switched off. Use an OWASP number from 911000 to 948999, or a name that starts with vpatch- or generic-.");
+                if (exception.PathPrefix != "" && !PathPattern().IsMatch(exception.PathPrefix))
+                    Add(nameof(RuleException.PathPrefix), $"'{exception.PathPrefix}' is not a valid path. Start with / and use letters, digits, '-', '_', '.', '~' and '/'.");
+            }
+
+            if (host.Exceptions.Count > RuleException.MaxPerHost)
+                Add("Rules", $"A host can have at most {RuleException.MaxPerHost} exceptions. Consider the Standard level instead.");
+            if (host.Exceptions.Sum(e => e.Rule.Length + e.PathPrefix.Length) > 4000)
+                Add(nameof(RuleException.PathPrefix), "The paths are too long together. Use a shorter path that covers several.");
+
             foreach (var path in host.Routes.GroupBy(r => r.PathPrefix).Where(g => g.Count() > 1))
                 Add(nameof(HostRoute.PathPrefix), $"The path '{path.Key}' is used more than once.");
         }
