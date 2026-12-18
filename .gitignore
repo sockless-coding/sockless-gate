@@ -491,3 +491,4 @@ deploy/.env
 deploy/secrets/
 deploy/traefik/traefik.yml
 .local/
+deploy/backups/
