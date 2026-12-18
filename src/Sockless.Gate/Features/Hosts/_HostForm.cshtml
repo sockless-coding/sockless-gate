@@ -33,6 +33,7 @@
 <section class="card">
     <h2>Protection</h2>
     <div class="columns">
+        <div class="stack">
         <div class="field">
             <label asp-for="Input.AccessPolicyId">Who can reach it</label>
             <select asp-for="Input.AccessPolicyId">
@@ -43,6 +44,17 @@
             </select>
             <p class="hint">Geo rules are managed under <a href="/policies">Access policies</a>.</p>
             <field-error for="Input.AccessPolicyId" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.CrowdSecOutage">When CrowdSec is down</label>
+            <select asp-for="Input.CrowdSecOutage">
+                <option value="">Use the general setting (@(Model.DefaultOutage == OutageAction.Block ? "block visitors" : "keep serving"))</option>
+                <option value="Block">Block visitors</option>
+                <option value="Serve">Keep serving without inspection</option>
+            </select>
+            <p class="hint">Only matters while the firewall is on. Geo and LAN-only rules always apply.</p>
+            <field-error for="Input.CrowdSecOutage" />
+        </div>
         </div>
         <fieldset>
             <legend>Features</legend>

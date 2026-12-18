@@ -71,7 +71,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/audit", "/account/password"])
+        foreach (var url in (string[])["/", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -90,7 +90,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
         string[] everyone = ["/hosts", host, "/policies", "/certificates", "/account/password"];
         string[] operators = ["/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
-        string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/audit"];
+        string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
         await ExpectAsync(@operator, [.. everyone, .. operators], admins);
@@ -270,6 +270,25 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var routeId = await QueryAsync(db => db.Set<HostRoute>().Select(r => r.Id).SingleAsync(Ct));
         await admin.SubmitAsync($"{host}/routes/{routeId}", [], "?handler=Delete");
         Assert.Single(Rules(await ConfigAsync()));
+    }
+
+    [Fact]
+    public async Task The_crowdsec_outage_setting_applies_to_hosts_without_their_own_choice()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        await admin.AddHostAsync("wiki.example.com");
+        var fields = BrowserExtensions.HostFields("shop.example.com");
+        fields["Input.CrowdSecOutage"] = "Block";
+        await admin.SubmitAsync("/hosts/new", fields);
+        Assert.DoesNotContain("waf-serve-on-outage@file", (await ConfigAsync()).ToString());
+
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", new() { ["Input.CrowdSecOutage"] = "Serve" })).StatusCode);
+
+        var routers = (await ConfigAsync()).GetProperty("http").GetProperty("routers").EnumerateObject().ToDictionary(r => r.Name[..4], r => r.Value.GetProperty("middlewares").ToString());
+        Assert.Contains("waf-serve-on-outage@file", routers["wiki"]);
+        Assert.Contains("waf@file", routers["shop"]);
+        Assert.Contains("shop (block)", await admin.GetStringAsync("/settings", Ct));
+        Assert.Equal(1, await QueryAsync(db => db.Audit.CountAsync(a => a.Action == "settings.updated", Ct)));
     }
 
     [Fact]

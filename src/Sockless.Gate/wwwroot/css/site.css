@@ -96,7 +96,7 @@ summary { cursor: pointer; color: var(--sl-accent); }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--sl-space-lg); }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .check { display: grid; grid-template-columns: 1.25rem 1fr; gap: 0 var(--sl-space-sm); align-items: start; }
-.check + .check, .field + .check { margin-top: 0.75rem; }
+.check + .check, .field + .check, .stack > .field + .field { margin-top: 0.75rem; }
 .check input { width: 1rem; height: 1rem; margin: 0.15rem 0 0; accent-color: var(--sl-accent); }
 .check .hint, .check .field-error { grid-column: 2; margin-top: 0; }
 
