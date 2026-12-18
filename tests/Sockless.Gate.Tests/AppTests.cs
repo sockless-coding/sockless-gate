@@ -63,7 +63,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
                 open.Add(endpoint.RoutePattern.RawText!.TrimStart('/'));
         }
 
-        Assert.Equal(["health", "setup", "sign-in", "traefik/config"], open);
+        Assert.Equal(["health", "setup", "sign-in", "sign-in/code", "traefik/config"], open);
     }
 
     [Fact]
@@ -71,7 +71,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password"])
+        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/hosts", "/hosts/new", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password", "/account/two-factor"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -88,7 +88,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         await admin.SubmitAsync("/certificates/new", [], files: [("c.pfx", TestCertificate.Issue(["spare.example.com"]).Pfx(""))]);
         var certificate = await QueryAsync(db => db.Certificates.Select(c => c.Id).SingleAsync(Ct));
 
-        string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password"];
+        string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password", "/account/two-factor"];
         string[] operators = ["/bans", "/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
         string[] admins = ["/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
 
@@ -147,6 +147,19 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal("/hosts", (await browser.SubmitAsync("/setup", fields)).Headers.Location?.ToString());
         Assert.Equal(HttpStatusCode.OK, (await browser.GetAsync("/users", Ct)).StatusCode);
         Assert.Equal(HttpStatusCode.NotFound, (await _app.Browser().GetAsync("/setup", Ct)).StatusCode);
+    }
+
+    [Fact]
+    public async Task The_sign_out_button_works()
+    {
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var html = await viewer.GetStringAsync("/hosts", Ct);
+        var form = html[html.IndexOf("action=\"/sign-out\"", StringComparison.Ordinal)..];
+        var token = System.Text.RegularExpressions.Regex.Match(form[..form.IndexOf("</form>", StringComparison.Ordinal)], "__RequestVerificationToken\" type=\"hidden\" value=\"([^\"]+)").Groups[1].Value;
+
+        var response = await viewer.PostAsync("/sign-out", new FormUrlEncodedContent(new Dictionary<string, string> { ["__RequestVerificationToken"] = token }), Ct);
+        Assert.Equal("/sign-in", response.Headers.Location?.ToString());
+        Assert.Equal("/sign-in", (await viewer.GetAsync("/hosts", Ct)).Headers.Location?.AbsolutePath);
     }
 
     [Fact]

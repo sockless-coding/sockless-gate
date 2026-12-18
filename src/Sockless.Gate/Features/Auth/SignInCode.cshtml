@@ -1,0 +1,16 @@
+@page "/sign-in/code"
+@model SignInCodeModel
+@using Sockless.Gate.Features.Auth
+@{ Layout = "/Common/Layout/_SignedOut.cshtml"; ViewData["Title"] = "Enter your code"; }
+<form method="post" class="card">
+    <h1>Enter your code</h1>
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <input type="hidden" asp-for="ReturnUrl">
+    <div class="field">
+        <label asp-for="Input.Code">Code from your authenticator app</label>
+        <input asp-for="Input.Code" type="text" autocomplete="one-time-code" autocapitalize="off" spellcheck="false" autofocus>
+        <p class="hint">No phone at hand? Enter one of your recovery codes instead.</p>
+        <field-error for="Input.Code" />
+    </div>
+    <button class="btn primary" type="submit">Sign in</button>
+</form>

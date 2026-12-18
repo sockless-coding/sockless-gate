@@ -61,6 +61,12 @@ Strict can refuse normal use, such as saving a page that contains code. Try the 
 - **Back up** the volumes `db`, `gate-keys` and `acme`, and the `deploy` folder. Without `gate-keys`, uploaded private keys can't be read.
 - **After editing** `crowdsec/`, run `docker compose restart crowdsec`.
 - **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
+- **If you lose your phone**, sign in with a recovery code, or ask another Admin to turn two-factor sign-in off for you. If you are the only Admin, run this in `deploy/`, with your username:
+
+  ```
+  docker compose exec db psql -U gate -d gate -c "WITH u AS (UPDATE \"AspNetUsers\" SET \"TwoFactorEnabled\" = false WHERE \"NormalizedUserName\" = upper('admin') RETURNING \"Id\") DELETE FROM \"AspNetUserTokens\" WHERE \"UserId\" IN (SELECT \"Id\" FROM u)"
+  ```
+
 - **If the admin page is unreachable**, check `traefik/dynamic/gate.yml`. It doesn't depend on Sockless Gate.
 - **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.
 - **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.

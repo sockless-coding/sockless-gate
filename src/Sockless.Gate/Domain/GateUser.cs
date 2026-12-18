@@ -8,5 +8,5 @@ public sealed class GateUser : IdentityUser<Guid>
     public bool Enabled { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
-    public object Snapshot() => new { UserName, Role = Role.ToString(), Enabled };
+    public object Snapshot() => new { UserName, Role = Role.ToString(), Enabled, TwoFactor = TwoFactorEnabled };
 }

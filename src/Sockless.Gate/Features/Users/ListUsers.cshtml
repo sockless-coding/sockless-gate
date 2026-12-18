@@ -8,12 +8,12 @@
 </div>
 <div class="table-card">
     <table>
-        <thead><tr><th>User</th><th>Role</th><th>Status</th><th class="row-actions">Actions</th></tr></thead>
+        <thead><tr><th>User</th><th>Role</th><th>Two-factor</th><th>Status</th><th class="row-actions">Actions</th></tr></thead>
         <tbody>
         @foreach (var user in Model.Users)
         {
             <tr>
-                <td>@user.UserName</td><td>@user.Role</td>
+                <td>@user.UserName</td><td>@user.Role</td><td>@(user.TwoFactorEnabled ? "On" : "Off")</td>
                 <td>
                     @if (!user.Enabled) { <span class="badge">Disabled</span> }
                     else if (user.LockoutEnd > DateTimeOffset.UtcNow) { <span class="badge warning">Locked after failed sign-ins</span> }

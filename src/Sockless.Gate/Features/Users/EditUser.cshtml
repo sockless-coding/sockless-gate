@@ -23,6 +23,13 @@
             <p class="hint">At least 12 characters.</p><field-error for="Input.Password" />
         </div>
         <div class="check"><input asp-for="Input.Enabled" type="checkbox"><label asp-for="Input.Enabled">Can sign in</label></div>
+        @if (Model.HasTwoFactor)
+        {
+            <div class="check">
+                <input asp-for="Input.TurnOffTwoFactor" type="checkbox"><label asp-for="Input.TurnOffTwoFactor">Turn off two-factor sign-in</label>
+                <p class="hint">For someone who lost their phone and recovery codes. Make sure it is really them who asks.</p>
+            </div>
+        }
     </section>
     <div class="actions"><button class="btn primary" type="submit">Save user</button><a class="btn" href="/users">Cancel</a></div>
 </form>

@@ -76,7 +76,9 @@ One deployable project to start with.
 
 ### Sign-in
 
-- ASP.NET Core Identity with local accounts, cookie sessions, and lockout after failed attempts. Optional TOTP is not built yet.
+- ASP.NET Core Identity with local accounts, cookie sessions, and lockout after failed attempts. Optional two-factor sign-in with an authenticator app (TOTP) and ten recovery codes.
+- Two-factor sign-in is each user's own choice. Setting it up, turning it off and making new codes need the password. Wrong codes count towards the same lockout as wrong passwords.
+- The authenticator key is encrypted with Data Protection and recovery codes are stored as hashes; Identity would store both as plain text. An Admin can turn it off for someone who lost their phone, and `README.md` has a command for when that is the only Admin.
 - Roles are stored locally. Later, OIDC claims or AD groups map onto the same roles, so authorization code doesn't change.
 - At least one local Admin always remains, so an AD or OIDC outage can't lock everyone out.
 
@@ -112,7 +114,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
-- Exceptions: sign-in, first setup, static files (styles, fonts, icons), the health check and `/traefik/config`, which uses its own shared secret.
+- Exceptions: sign-in and its second step, first setup, static files (styles, fonts, icons), the health check and `/traefik/config`, which uses its own shared secret.
 - First run creates one Admin through a one-time setup step, which asks for the `GATE_SETUP_CODE` from `.env` and disappears once a user exists. No default password. The last Admin can't be removed.
 
 ### Certificates
