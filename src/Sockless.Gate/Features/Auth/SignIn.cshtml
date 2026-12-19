@@ -9,4 +9,9 @@
     <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="username" autocapitalize="off" autofocus><field-error for="Input.UserName" /></div>
     <div class="field"><label asp-for="Input.Password">Password</label><input asp-for="Input.Password" type="password" autocomplete="current-password"><field-error for="Input.Password" /></div>
     <button class="btn primary" type="submit">Sign in</button>
+    @if (Model.Oidc.IsOn)
+    {
+        @* A link and not a form: the content security policy stops forms from leading to another site. *@
+        <p><a class="btn" asp-page="/Auth/SignInExternal" asp-page-handler="Start" asp-route-returnUrl="@Model.ReturnUrl">Sign in with @Model.Oidc.Label</a></p>
+    }
 </form>

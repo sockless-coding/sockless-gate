@@ -8,6 +8,12 @@
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">
         <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="off" autocapitalize="off"><field-error for="Input.UserName" /></div>
+        @if (Model.IsExternal)
+        {
+            <p class="callout">Signs in through the OpenID Connect provider, which decides the role at every sign-in. It is now @Model.Input.Role.</p>
+        }
+        else
+        {
         <div class="field">
             <label asp-for="Input.Role">Role</label>
             <select asp-for="Input.Role">
@@ -22,6 +28,7 @@
             <input asp-for="Input.Password" type="password" autocomplete="new-password">
             <p class="hint">At least 12 characters.</p><field-error for="Input.Password" />
         </div>
+        }
         <div class="check"><input asp-for="Input.Enabled" type="checkbox"><label asp-for="Input.Enabled">Can sign in</label></div>
         @if (Model.HasTwoFactor)
         {

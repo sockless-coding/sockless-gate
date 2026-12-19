@@ -3,6 +3,7 @@ using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc.Testing;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
 using Sockless.Gate.Common;
@@ -25,7 +26,7 @@ public sealed class PostgresFixture : IAsyncLifetime
         new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"gate_{Guid.NewGuid():N}", Pooling = false }.ToString();
 }
 
-public sealed class GateApp(string connectionString, Dictionary<string, string>? settings = null) : WebApplicationFactory<Program>
+public sealed class GateApp(string connectionString, Dictionary<string, string>? settings = null, Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>
 {
     public const string ConfigKey = "test-key-that-is-long-enough";
     public const string SetupCode = "test-setup-code-0001";
@@ -59,6 +60,8 @@ public sealed class GateApp(string connectionString, Dictionary<string, string>?
             builder.UseSetting(key, value);
         foreach (var (key, value) in settings ?? [])
             builder.UseSetting(key, value);
+        if (services is not null)
+            builder.ConfigureTestServices(services);
     }
 
     public HttpClient Browser() => CreateClient(new() { BaseAddress = new("https://localhost"), AllowAutoRedirect = false });

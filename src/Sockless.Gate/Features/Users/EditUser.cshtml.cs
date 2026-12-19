@@ -30,6 +30,7 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
     [BindProperty] public UserInput Input { get; set; } = new();
 
     public bool HasTwoFactor { get; private set; }
+    public bool IsExternal { get; private set; }
 
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
@@ -38,6 +39,7 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
         if (await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == Id, ct) is not { } user)
             return NotFound();
         HasTwoFactor = user.TwoFactorEnabled;
+        IsExternal = user.IsExternal;
         Input = new() { UserName = user.UserName!, Role = user.Role, Enabled = user.Enabled };
         return Page();
     }
@@ -45,6 +47,14 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         HasTwoFactor = Id is not null && await db.Users.AnyAsync(u => u.Id == Id && u.TwoFactorEnabled, ct);
+        if (Id is not null && await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == Id, ct) is { IsExternal: true } external)
+        {
+            // The provider decides the role, and a password would be a way in that it doesn't know about.
+            IsExternal = true;
+            Input.Role = external.Role;
+            Input.Password = null;
+        }
+
         if (Id is null && string.IsNullOrEmpty(Input.Password))
             ModelState.AddModelError("Input.Password", "Enter a password.");
         if (!ModelState.IsValid)
@@ -68,10 +78,14 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
             user = existing;
             before = user.Snapshot();
 
+            if (user.IsExternal)
+                Input.Role = user.Role; // it may have changed at a sign-in just now
+
+            // Only local Admins count: they can still sign in while the OpenID Connect provider is down.
             var staysAdmin = Input is { Role: Role.Admin, Enabled: true };
-            if (!staysAdmin && !await db.Users.AnyAsync(u => u.Id != Id && u.Role == Role.Admin && u.Enabled, ct))
+            if (!staysAdmin && !user.IsExternal && !await db.Users.AnyAsync(u => u.Id != Id && u.Role == Role.Admin && u.Enabled && u.PasswordHash != null, ct))
             {
-                ModelState.AddModelError("", "This is the last active Admin. Make someone else an Admin first.");
+                ModelState.AddModelError("", "This is the last active Admin with a password. Make another local user an Admin first.");
                 return Page();
             }
 

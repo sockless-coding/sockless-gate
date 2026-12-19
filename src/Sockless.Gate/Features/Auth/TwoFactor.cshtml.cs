@@ -29,7 +29,12 @@ public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<Ga
     /// <summary>Shown once, right after they are made. Only hashes are stored.</summary>
     public IReadOnlyList<string> NewCodes { get; private set; } = [];
 
-    public async Task<IActionResult> OnGetAsync() => await users.GetUserAsync(User) is { } user ? await ShowAsync(user) : Challenge();
+    public async Task<IActionResult> OnGetAsync() => await users.GetUserAsync(User) switch
+    {
+        null => Challenge(),
+        { IsExternal: true } => Redirect("/account/password"), // says where it is managed instead
+        var user => await ShowAsync(user),
+    };
 
     public async Task<IActionResult> OnPostStartAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
     {
@@ -76,6 +81,8 @@ public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<Ga
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
+        if (user.IsExternal)
+            return Redirect("/account/password");
 
         // Counts like a failed sign-in, so this page can't be used to guess the password.
         var check = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
