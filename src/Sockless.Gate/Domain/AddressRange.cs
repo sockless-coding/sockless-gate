@@ -22,12 +22,17 @@ public static class AddressRange
             .Select(entry => TryRead(entry, out var range) ? range.ToString() : entry).Distinct().Order(StringComparer.Ordinal)];
 
     /// <summary>What is wrong with a stored range, or null.</summary>
-    public static string? Problem(string entry)
+    public static string? Problem(string entry) => Problem(entry, "is on the local network, which always passes. Leave it out.");
+
+    /// <summary>The same for a ban. Local addresses are refused, because a ban would lock out your own devices.</summary>
+    public static string? BanProblem(string entry) => Problem(entry, "is on the local network. Banning it would lock out your own devices.");
+
+    private static string? Problem(string entry, string whenLocal)
     {
         if (!TryRead(entry, out var range) || range.ToString() != entry)
             return $"'{entry}' is not an IP address or range. Write it like 203.0.113.7 or 203.0.113.0/24.";
         if (Array.Exists(Local, l => l.PrefixLength <= range.PrefixLength && l.Contains(range.BaseAddress)))
-            return $"'{entry}' is on the local network, which always passes. Leave it out.";
+            return $"'{entry}' {whenLocal}";
         var widest = range.BaseAddress.AddressFamily == AddressFamily.InterNetwork ? 8 : 16;
         return range.PrefixLength < widest ? $"'{entry}' covers too many addresses. The widest range allowed is /{widest}." : null;
     }

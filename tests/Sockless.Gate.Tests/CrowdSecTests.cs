@@ -22,6 +22,7 @@ public sealed class FakeCrowdSec : IAsyncDisposable
 
     public string Url => _app.Urls.First();
     public string Alerts { get; set; } = "null";
+    public string Added { get; private set; } = "";
     public ConcurrentQueue<string> Requests { get; } = [];
 
     /// <summary>Makes the current token invalid, as after a reinstall of CrowdSec.</summary>
@@ -40,6 +41,11 @@ public sealed class FakeCrowdSec : IAsyncDisposable
                 ? Results.Json(new { code = 200, expire = DateTimeOffset.UtcNow.AddHours(1), token = $"token-{_token}" }) : Results.Json(new { code = 401 }, statusCode: 401);
         });
         _app.MapGet("/v1/alerts", (HttpRequest request) => Answer(request, Alerts));
+        _app.MapPost("/v1/alerts", async (HttpRequest request) =>
+        {
+            Added = await new StreamReader(request.Body).ReadToEndAsync();
+            return Answer(request, """["5"]""");
+        });
         _app.MapDelete("/v1/decisions", (HttpRequest request) => Answer(request, """{"nbDeleted":"1"}"""));
     }
 
@@ -136,6 +142,38 @@ public sealed class CrowdSecTests(PostgresFixture postgres) : IAsyncLifetime
         var response = await @operator.SubmitAsync("/bans", new() { ["scope"] = scope, ["value"] = value }, "?handler=Lift");
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
         Assert.DoesNotContain(_crowdSec.Requests, r => r.StartsWith("DELETE"));
+    }
+
+    [Theory]
+    [InlineData("198.51.100.7", "Ip", "198.51.100.7", "198.51.100.x")]
+    [InlineData("203.0.113.9/24", "Range", "203.0.113.0/24", "203.0.113.x")]
+    [InlineData("2001:DB8:1:2::/64", "Range", "2001:db8:1:2::/64", "2001:db8:1::x")]
+    public async Task Bans_an_address_or_range(string typed, string scope, string value, string audited)
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var response = await @operator.SubmitAsync("/bans/new", new() { ["Input.Address"] = typed, ["Input.Hours"] = "168", ["Input.Reason"] = "Guesses passwords" });
+        Assert.True(response.Headers.Location?.ToString() == "/bans", await response.TextAsync());
+
+        var alert = System.Text.Json.JsonDocument.Parse(_crowdSec.Added).RootElement[0];
+        var decision = alert.GetProperty("decisions")[0];
+        Assert.Equal((scope, value, "168h", "ban"), (decision.GetProperty("scope").GetString(), decision.GetProperty("value").GetString(),
+            decision.GetProperty("duration").GetString(), decision.GetProperty("type").GetString()));
+        Assert.Equal("Guesses passwords", alert.GetProperty("scenario").GetString());
+        Assert.Equal(audited, await QueryAsync(db => db.Audit.Where(a => a.Action == "ban.added").Select(a => a.Target).SingleAsync(Ct)));
+    }
+
+    [Theory]
+    [InlineData("", "24", "Enter an address or range.")]
+    [InlineData("everyone", "24", "not an IP address")]
+    [InlineData("0.0.0.0/0", "24", "covers too many addresses")]
+    [InlineData("192.168.1.20", "24", "would lock out your own devices")]
+    [InlineData("198.51.100.7 198.51.100.8", "24", "one address or range at a time")]
+    [InlineData("198.51.100.7", "999999", "Choose how long")]
+    public async Task Refuses_bans_that_make_no_sense(string address, string hours, string message)
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        Assert.Contains(message, await (await @operator.SubmitAsync("/bans/new", new() { ["Input.Address"] = address, ["Input.Hours"] = hours })).TextAsync());
+        Assert.Equal("", _crowdSec.Added);
     }
 
     [Fact]

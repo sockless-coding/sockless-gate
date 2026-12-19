@@ -45,6 +45,27 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
     public async Task<bool> LiftBanAsync(string scope, string value, CancellationToken ct) =>
         await SendAsync(HttpMethod.Delete, $"v1/decisions?scopes={Uri.EscapeDataString(scope)}&value={Uri.EscapeDataString(value)}", ct) is not null;
 
+    /// <summary>
+    /// Bans an address or range. CrowdSec only takes a ban as part of an alert. The origin is the one of its own command
+    /// line: CrowdSec doesn't report those to its community.
+    /// </summary>
+    public async Task<bool> AddBanAsync(string scope, string value, TimeSpan duration, string reason, CancellationToken ct)
+    {
+        var now = DateTimeOffset.UtcNow.ToString("yyyy-MM-ddTHH:mm:ssZ", CultureInfo.InvariantCulture);
+        object[] alerts =
+        [
+            new
+            {
+                scenario = reason, scenario_hash = "", scenario_version = "", message = reason, events_count = 1, events = Array.Empty<object>(),
+                start_at = now, stop_at = now, capacity = 0, leakspeed = "0", simulated = false, remediation = true,
+                source = scope == "Ip" ? new Dictionary<string, string> { ["scope"] = scope, ["value"] = value, ["ip"] = value }
+                    : new Dictionary<string, string> { ["scope"] = scope, ["value"] = value, ["range"] = value },
+                decisions = new[] { new { type = "ban", scope, value, duration = $"{(int)duration.TotalHours}h", origin = "cscli", scenario = reason } },
+            },
+        ];
+        return await SendAsync(HttpMethod.Post, "v1/alerts", ct, alerts) is not null;
+    }
+
     public async Task<List<FirewallMatch>?> GetFirewallMatchesAsync(TimeSpan since, CancellationToken ct)
     {
         var alerts = await GetAlertsAsync($"kind=waf&since={(int)Math.Ceiling(since.TotalSeconds)}s&include_capi=false&limit=1000", ct);
@@ -119,7 +140,7 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
         }
     }
 
-    private async Task<string?> SendAsync(HttpMethod method, string url, CancellationToken ct)
+    private async Task<string?> SendAsync(HttpMethod method, string url, CancellationToken ct, object? body = null)
     {
         if (!IsConfigured)
             return null;
@@ -127,7 +148,7 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
         {
             for (var attempt = 1; ; attempt++)
             {
-                using var request = new HttpRequestMessage(method, url);
+                using var request = new HttpRequestMessage(method, url) { Content = body is null ? null : JsonContent.Create(body) };
                 request.Headers.Authorization = new("Bearer", await token.GetAsync(http, options.Value, ct));
                 using var response = await http.SendAsync(request, ct);
                 if (response.StatusCode == HttpStatusCode.Unauthorized && attempt == 1)

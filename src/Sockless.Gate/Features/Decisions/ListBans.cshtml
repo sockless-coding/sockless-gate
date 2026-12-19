@@ -4,7 +4,10 @@
 @{ ViewData["Title"] = "Bans"; ViewData["Section"] = "Bans"; }
 <div class="page-header">
     <div><h1>Bans</h1><p>Visitors CrowdSec keeps out of every site with the firewall on. Times are in UTC.</p></div>
-    <a class="btn" href="/blocked?reason=Banned">Their blocked requests</a>
+    <div class="actions">
+        <a class="btn" href="/blocked?reason=Banned">Their blocked requests</a>
+        @if (Model.IsConfigured) { <a class="btn" href="/bans/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Ban an address</a> }
+    </div>
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 @if (!Model.IsConfigured)
