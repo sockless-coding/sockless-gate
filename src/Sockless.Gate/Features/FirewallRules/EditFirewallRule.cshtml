@@ -20,13 +20,13 @@
     </section>
     <section class="card">
         <h2>Conditions</h2>
-        <p class="secondary">Leave the value empty in rows you don't need. Capitals don't matter, except in regular expressions; start one with (?i) to ignore them.</p>
+        <p class="secondary">Leave the value empty in rows you don't need. The header name only counts when you look at a header. Capitals don't matter, except in regular expressions; start one with (?i) to ignore them.</p>
         <field-error for="Input.Conditions" />
         @for (var i = 0; i < Model.Input.Conditions.Count; i++)
         {
             <fieldset>
                 <legend>Condition @(i + 1)</legend>
-                <div class="columns">
+                <div class="columns narrow">
                     <div class="field">
                         <label asp-for="Input.Conditions[i].Part">Look at</label>
                         <select asp-for="Input.Conditions[i].Part">
@@ -35,7 +35,7 @@
                         <field-error for="Input.Conditions[i].Part" />
                     </div>
                     <div class="field">
-                        <label asp-for="Input.Conditions[i].Header">Header name, for a header</label>
+                        <label asp-for="Input.Conditions[i].Header">Header name</label>
                         <input asp-for="Input.Conditions[i].Header" type="text" placeholder="User-Agent" autocapitalize="off" spellcheck="false">
                     </div>
                     <div class="field">

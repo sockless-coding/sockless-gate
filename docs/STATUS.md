@@ -32,7 +32,7 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
 8. The release workflow, which can only run once it is on `main`. The checks of the whole stack have never run on Linux
 9. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
-10. Updating the containers through Sockless Port. Both sides were tested, but only against stand-ins for each other
+10. Updating the containers through Sockless Port. Both sides were tested, Port's API with a real Docker engine, but not yet with each other
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 

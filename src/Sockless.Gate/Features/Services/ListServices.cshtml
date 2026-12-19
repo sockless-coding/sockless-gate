@@ -27,7 +27,7 @@
                     <p class="callout danger" role="alert">The latest change didn't work, so the settings before it are in use. @state.Message</p>
                 }
             }
-            <form method="post" asp-page-handler="Restart">
+            <form method="post" asp-page-handler="Restart" class="spaced">
                 <input type="hidden" name="service" value="@service.Key">
                 <p>@service.Effect</p>
                 <div class="actions"><button class="btn danger" type="submit">@service.Button</button></div>
