@@ -55,7 +55,7 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
 - [ ] For each host, check:
   - [ ] **Who can reach it.** Hosts with an access list in NPM became LAN only.
   - [ ] **Backend.** Container names need a Docker network in common with Traefik. An address and port always works.
-  - [ ] **Certificate.** For a domain at Network Solutions, either leave `le-http` and keep the host switched off until part 5, or add the CNAME from the [README](../README.md#dns-providers) and use `le`.
+  - [ ] **Certificate.** For a domain at Network Solutions, either leave `le-http` and keep the host switched off until part 5, or add the CNAME from the [README](../README.md#certificate-issuers) and use `le`.
 - [ ] Turn on the hosts that use `le`, and wait until **Served now** on each host's page shows Let's Encrypt. Visitors still go to NPM.
 - [ ] Try each one from a computer at home before anyone else does. Add a line to its hosts file (`C:\Windows\System32\drivers\etc\hosts` or `/etc/hosts`) and open `https://app.example.com:8443`:
 

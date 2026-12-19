@@ -6,7 +6,8 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 - **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
-- **Bans:** who CrowdSec keeps out and why, and a button to lift a ban.
+- **Bans:** who CrowdSec keeps out and why. Ban an address yourself, or lift a ban.
+- **Your own firewall rules**, on top of the built-in ones.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
 
 Sockless Gate is never in the request path. Traefik polls it for configuration and keeps serving if it is down.
@@ -17,9 +18,8 @@ You need Docker with Compose, and a DNS name for the admin page that resolves to
 
 1. In `deploy/`, copy `.env.example` to `.env` and `traefik/traefik.example.yml` to `traefik/traefik.yml`.
 2. Fill in `.env`. Put the same CrowdSec key in `secrets/bouncer_key`, without a line break at the end, and the same config key in `traefik.yml`.
-3. In `traefik.yml`, set the email addresses for certificates. See [DNS providers](#dns-providers) below.
-4. Check that `lan-only` in `traefik/dynamic/middlewares.yml` matches your networks.
-5. Start it:
+3. Check that `lan-only` in `traefik/dynamic/middlewares.yml` matches your networks.
+4. Start it:
 
    ```
    docker compose up -d
@@ -27,7 +27,8 @@ You need Docker with Compose, and a DNS name for the admin page that resolves to
 
    This downloads the newest release. To run your own build of the code, add `--build`.
 
-6. Open `https://<GATE_HOSTNAME>`, enter the setup code from `.env` and create the first administrator.
+5. Open `https://<GATE_HOSTNAME>`, enter the setup code from `.env` and create the first administrator. Your browser warns about the certificate, because there is no issuer for real ones yet.
+6. Choose **Certificates**, then **Certificate issuers**, and complete the two that are listed. See [Certificate issuers](#certificate-issuers).
 
 To try it next to another proxy, set `HTTP_PORT` and `HTTPS_PORT` in `.env`.
 
@@ -47,22 +48,28 @@ The [trial checklist](docs/TRIAL.md) covers the whole move, including how to go 
 
 Access lists, custom Nginx configuration, redirections, 404 hosts, streams and certificate files are not imported. Hosts with an access list are suggested as LAN only.
 
-## DNS providers
+## Certificate issuers
 
-Two Let's Encrypt resolvers are set up. You pick one per host.
+Where automatic certificates come from. Admins find them under **Certificates**, **Certificate issuers**. Two are there to begin with, and you pick one per host. They start working once both are complete.
 
-| Resolver | Use it for |
+| Issuer | Use it for |
 |---|---|
-| `le` (DNS challenge) | Domains at Loopia, LAN-only hosts and wildcards. Needs `LOOPIA_API_USER` and `LOOPIA_API_PASSWORD` in `.env`. |
-| `le-http` (HTTP challenge) | Public hosts whose DNS is somewhere without API support, such as Network Solutions. Port 80 must be reachable from the internet. |
+| `le`, with a DNS record | LAN-only hosts, wildcards, and all domains at a [supported DNS provider](src/Sockless.Gate/Domain/DnsProviders.cs). The admin page itself uses it. Save the login for your provider first, at the bottom of the same page. |
+| `le-http`, through port 80 | Public hosts whose DNS is somewhere without API support, such as Network Solutions. Port 80 must be reachable from the internet. |
 
-A domain at Network Solutions can use `le` as well, which it needs for wildcards and LAN-only hosts. Add a CNAME there once per hostname, pointing to a name in a zone you have at Loopia:
+- **Every change restarts Traefik.** All sites are unavailable for a few seconds.
+- **Try a new DNS login** with *test certificates* first. Let's Encrypt limits how often you can ask for real ones.
+- **If a certificate doesn't come**, the same page shows what Traefik says about it.
+
+A domain elsewhere can use `le` as well, which it needs for wildcards and LAN-only hosts. Add a CNAME there once per hostname, pointing to a name in a zone at your supported provider:
 
 ```
 _acme-challenge.app.example.com.  CNAME  app-example-com.acme.example.net.
 ```
 
-For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Another DNS provider works by changing `provider` in `traefik.yml` and the variables in `compose.yaml`; see the [list](https://go-acme.github.io/lego/dns/). The admin page itself uses `le`.
+For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`.
+
+**Coming from an older version?** Your issuers in `traefik.yml` keep working until you complete them in Sockless Gate, with the same email address, check and storage file. Certificates are kept. After that, the section in `traefik.yml` and the login in `.env` are no longer used, and you can remove them.
 
 ## Sign-in through a provider
 
@@ -109,6 +116,19 @@ This gives Gate's container outgoing network access, which it doesn't have other
 
 Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it. An Admin can then choose **Allow this** to skip those rules, for one path or the whole site. Only do that when you know the request was harmless.
 
+Admins can also add rules of their own under **Firewall rules**, for example to refuse an old admin page. CrowdSec checks a rule before using it.
+
+## Update and restart from Sockless Gate
+
+Optional. [Sockless Port](https://github.com/sockless-coding/sockless-port) can update and restart these containers when you ask for it in Sockless Gate, which has no Docker access itself.
+
+1. In Sockless Port, adopt this installation as a stack. Open its **API** tab and create a token that may update and restart.
+2. In `.env`, add `COMPOSE_FILE=compose.yaml:compose.port.yaml`, with any other extra files in between. This gives Gate's container outgoing network access.
+3. If Sockless Port's certificate comes from a company CA, put the CA certificate (PEM) in `secrets/ca/`.
+4. Run `docker compose up -d`, then choose **Services** in Sockless Gate and connect Sockless Port.
+
+Updating this way gets newer images, not the files of a new release. For a release of Sockless Gate, follow the steps under [Update](#update).
+
 ## Back up and restore
 
 Both scripts are in `deploy/` and need only Docker and a shell.
@@ -148,7 +168,7 @@ docker compose up -d
 ## Operate
 
 - **After editing** `crowdsec/`, run `docker compose restart crowdsec`.
-- **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`.
+- **After editing** `traefik/dynamic/`, run `docker compose kill -s HUP traefik`. After editing `traefik.yml`, run `docker compose restart traefik`, or restart Traefik under **Services**.
 - **If you lose your phone**, sign in with a recovery code, or ask another Admin to turn two-factor sign-in off for you. If you are the only Admin, run this in `deploy/`, with your username:
 
   ```

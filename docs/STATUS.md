@@ -15,6 +15,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md)). Gate's own pages use .NET's development certificate there, because browsers don't cache styles and fonts behind a certificate warning
+- Managing Traefik and CrowdSec from the UI: certificate issuers and DNS logins, bans by hand, firewall rules of your own, restarting and reloading, and updating the containers through Sockless Port (its API is on the branch `feature/stack-api` there)
 - Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
 
@@ -22,7 +23,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 
 Everything has only run on a Windows PC with Docker Desktop, test sites and a test certificate authority. Still to try with a real installation:
 
-1. Let's Encrypt through Loopia (`le`), and the HTTP challenge for domains at Network Solutions (`le-http`)
+1. Let's Encrypt through Loopia (`le`), and the HTTP challenge for domains at Network Solutions (`le-http`). The other DNS providers were only checked up to the point where Traefik contacts them
 2. Whether visitors' real addresses reach Traefik. If the overview shows "Local network" for a visit from outside, geo rules and bans don't work
 3. The real apps behind the firewall, especially Nextcloud on Strict for Nextcloud
 4. `backup.sh` and `restore.sh` on Linux, and restoring a backup into a newer version of Gate
@@ -31,14 +32,13 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
 8. The release workflow, which can only run once it is on `main`. The checks of the whole stack have never run on Linux
 9. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
+10. Updating the containers through Sockless Port. Both sides were tested, but only against stand-ins for each other
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 
 ## Next
 
 The trial in [TRIAL.md](TRIAL.md). Nothing else is planned until then, because it decides what comes next.
-
-Proposed, not built: managing Traefik, CrowdSec and the Let's Encrypt settings from the UI. The design and its four phases are in [DESIGN.md](DESIGN.md).
 
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 
