@@ -7,9 +7,7 @@ namespace Sockless.Gate.Tests;
 
 public class RoutingTests
 {
-    private static readonly RoutingLimits Limits = new(
-        [new() { Name = "le", Label = "Let's Encrypt", Wildcard = true }, new() { Name = "corp", Label = "Company CA" }],
-        ["gate.example.com"], ["gate", "traefik"]);
+    private static readonly RoutingLimits Limits = new(["gate.example.com"], ["gate", "traefik"]);
 
     private static readonly AccessPolicy Public = new() { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public };
     private static readonly AccessPolicy Lan = new() { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly };
@@ -22,7 +20,11 @@ public class RoutingTests
         AccessPolicyId = (policy ?? Public).Id, AcmeResolver = "le",
     };
 
-    private static RoutingState State(params ProxyHost[] hosts) => new() { Hosts = [.. hosts], Policies = [Public, Lan, Nordic, Blocked] };
+    private static RoutingState State(params ProxyHost[] hosts) => new()
+    {
+        Hosts = [.. hosts], Policies = [Public, Lan, Nordic, Blocked],
+        Issuers = [new() { Name = "le", Label = "Let's Encrypt", Challenge = AcmeChallenge.Dns, InTraefikFile = true }, new() { Name = "corp", Label = "Company CA", InTraefikFile = true }],
+    };
 
     private static string[] Problems(ProxyHost host, params AccessPolicy[] more)
     {

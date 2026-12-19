@@ -10,7 +10,7 @@ trap 'exit 0' TERM INT
 while :; do
   if [ -s "$LOG" ] && { [ "$(stat -c %s "$LOG")" -ge "$MAX_BYTES" ] || [ -n "$(find "$MARK" -mmin +1439)" ]; }; then
     mv -f "$LOG" "$LOG.1"
-    # Traefik is process 1 here. USR1 makes it open a new file. If that fails, it still writes to the renamed one.
+    # Process 1 is run.sh, which passes it on. USR1 makes Traefik open a new file. If that fails, it still writes to the renamed one.
     if kill -USR1 1; then
       touch "$MARK"
       echo "rotated $LOG"

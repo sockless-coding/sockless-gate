@@ -1,0 +1,36 @@
+@page "/services"
+@model ListServicesModel
+@using Sockless.Gate.Features.Services
+@{ ViewData["Title"] = "Services"; ViewData["Section"] = "Services"; }
+<div class="page-header"><div><h1>Services</h1><p>The programs that do the work. Times are in UTC.</p></div></div>
+@foreach (var service in Model.Services)
+{
+    var (label, tone) = service.Badge;
+    <section class="card">
+        <div class="card-header"><h2>@service.Name</h2><span class="badge @tone">@label</span></div>
+        <p class="secondary">@service.Purpose</p>
+        @if (!service.IsAvailable)
+        {
+            <p class="callout warning">This can't be controlled from here yet. Update compose.yaml and the deploy folder to the version of this release, then start the stack again.</p>
+        }
+        else
+        {
+            if (service.State is { } state)
+            {
+                <dl>
+                    <dt>Settings from here</dt><dd>@(state.Running == ServiceSettings.None ? "None, only its own files" : "In use")</dd>
+                    <dt>Since</dt><dd class="mono">@state.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</dd>
+                </dl>
+                if (service.IsRefused)
+                {
+                    <p class="callout danger" role="alert">The latest change didn't work, so the settings before it are in use. @state.Message</p>
+                }
+            }
+            <form method="post" asp-page-handler="Restart">
+                <input type="hidden" name="service" value="@service.Key">
+                <p>@service.Effect</p>
+                <div class="actions"><button class="btn danger" type="submit">@service.Button</button></div>
+            </form>
+        }
+    </section>
+}

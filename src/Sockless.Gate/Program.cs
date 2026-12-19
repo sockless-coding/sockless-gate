@@ -12,6 +12,8 @@ using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 using Sockless.Gate.Features.Auth;
 using Sockless.Gate.Features.Certificates;
+using Sockless.Gate.Features.FirewallRules;
+using Sockless.Gate.Features.Issuers;
 using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
 using Sockless.Gate.Integrations.ActiveDirectory;
@@ -100,6 +102,8 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Policies/EditPolicy", "/policies/new");
     pages.Conventions.AddPageRoute("/Certificates/UploadCertificate", "/certificates/new");
     pages.Conventions.AddPageRoute("/Users/EditUser", "/users/new");
+    pages.Conventions.AddPageRoute("/Issuers/EditIssuer", "/issuers/new");
+    pages.Conventions.AddPageRoute("/FirewallRules/EditFirewallRule", "/firewall-rules/new");
 });
 
 services.AddHttpClient<TraefikApi>((provider, http) =>
@@ -117,6 +121,13 @@ services.AddHttpClient<CrowdSecApi>((provider, http) =>
 services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();
+services.AddSingleton<SecretVault>();
+services.AddKeyedSingleton(ServiceSettings.Traefik, (provider, _) =>
+    provider.GetRequiredService<IOptions<GateOptions>>().Value is var gate ? new ServiceSettings(gate.TraefikSettingsPath, gate.TraefikStatusPath) : null!);
+services.AddKeyedSingleton(ServiceSettings.CrowdSec, (provider, _) =>
+    provider.GetRequiredService<IOptions<GateOptions>>().Value is var gate ? new ServiceSettings(gate.CrowdSecSettingsPath, gate.CrowdSecStatusPath) : null!);
+services.AddSingleton<PublishFirewallRules>().AddHostedService(provider => provider.GetRequiredService<PublishFirewallRules>());
+services.AddSingleton<PublishIssuers>().AddHostedService(provider => provider.GetRequiredService<PublishIssuers>());
 services.AddSingleton<CollectStatistics>().AddHostedService(provider => provider.GetRequiredService<CollectStatistics>());
 
 services.AddOptions<ForwardedHeadersOptions>().Configure<IOptions<GateOptions>>((forwarded, gate) =>

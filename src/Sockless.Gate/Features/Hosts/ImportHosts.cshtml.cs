@@ -15,7 +15,7 @@ namespace Sockless.Gate.Features.Hosts;
 /// </summary>
 [Authorize(Capabilities.ManageHosts), RequestSizeLimit(MaxUpload)]
 public sealed class ImportHostsModel(GateDbContext db, RoutingChange routing, IOptions<GateOptions> options, IDataProtectionProvider protection)
-    : HostChoicesPage(db, options.Value)
+    : HostChoicesPage(db)
 {
     private const int MaxUpload = 2 * 1024 * 1024;
     private readonly GateDbContext _db = db;
@@ -77,12 +77,12 @@ public sealed class ImportHostsModel(GateDbContext db, RoutingChange routing, IO
         Payload = _protector.Protect(JsonSerializer.Serialize(new Reading(Found, LeftOut)), TimeSpan.FromHours(2));
 
         await LoadAsync(ct);
-        var certificates = (await _db.LoadRoutingAsync(ct)).Certificates;
+        var state = await _db.LoadRoutingAsync(ct);
         Rows = [.. Found.Select((host, i) => new Choice
         {
             Import = Problems[i].Count == 0,
             AccessPolicyId = host.Input.AccessPolicyId,
-            Certificate = Suggest(host, certificates),
+            Certificate = Suggest(host, state),
         })];
         return Page();
     }
@@ -171,16 +171,16 @@ public sealed class ImportHostsModel(GateDbContext db, RoutingChange routing, IO
         }
     }
 
-    private string Suggest(ImportedHost host, List<Certificate> certificates)
+    private string Suggest(ImportedHost host, RoutingState state)
     {
         var names = HostInput.ParseHostnames(host.Input.Hostnames);
-        if (certificates.Find(c => c.NotAfter > DateTimeOffset.UtcNow && names.All(c.Covers)) is { } uploaded)
+        if (state.Certificates.Find(c => c.NotAfter > DateTimeOffset.UtcNow && names.All(c.Covers)) is { } uploaded)
             return $"uploaded:{uploaded.Id}";
 
         // The same kind of challenge as today, because that is known to work for the domain. A LAN-only site can't be
         // reached for the HTTP challenge.
         var dns = host.DnsChallenge || host.Input.AccessPolicyId == AccessPolicy.LanOnlyId;
-        var resolver = _options.CertResolvers.Find(r => r.Wildcard == dns) ?? _options.CertResolvers.FirstOrDefault();
-        return resolver is null ? "" : $"{(host.Wildcard && resolver.Wildcard ? "acme-wildcard" : "acme")}:{resolver.Name}";
+        var resolver = state.Issuers.Find(r => r.CanIssueWildcards == dns) ?? state.Issuers.FirstOrDefault();
+        return resolver is null ? "" : $"{(host.Wildcard && resolver.CanIssueWildcards ? "acme-wildcard" : "acme")}:{resolver.Name}";
     }
 }

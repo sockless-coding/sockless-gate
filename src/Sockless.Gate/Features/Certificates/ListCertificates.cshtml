@@ -4,7 +4,10 @@
 @{ ViewData["Title"] = "Certificates"; ViewData["Section"] = "Certificates"; var manage = User.Can(Capabilities.ManageCertificates); }
 <div class="page-header">
     <div><h1>Certificates</h1><p>Uploaded certificates, and the ones Traefik gets automatically.</p></div>
+    <div class="actions">
+    @if (User.Can(Capabilities.ManageServices)) { <a class="btn" href="/issuers">Certificate issuers</a> }
     @if (manage) { <a class="btn" href="/certificates/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Upload certificate</a> }
+    </div>
 </div>
 <h2>Uploaded</h2>
 @if (Model.State.Certificates.Count == 0)
@@ -46,7 +49,7 @@ else
 <h2>Automatic (ACME)</h2>
 @if (!Model.HasResolvers)
 {
-    <p class="callout">No ACME resolver is set up. Add one to traefik.yml and to the Gate__CertResolvers settings to get certificates automatically.</p>
+    <p class="callout">No certificate issuer is set up. An Admin can add one, such as Let's Encrypt, to get certificates automatically.</p>
 }
 else if (Model.Automatic.Count == 0)
 {
@@ -64,7 +67,7 @@ else
                     <td><a href="/hosts/@item.Host.Id">@item.Host.Name</a><div class="mono secondary">@item.Host.PrimaryHostname</div></td>
                     <td>@item.Resolver@(item.Host.AcmeWildcard ? ", wildcard" : "")</td>
                     @if (item.Served is not { } served) { <td colspan="2"><span class="badge">Unknown</span> Traefik could not be reached.</td> }
-                    else if (served.Subject == "TRAEFIK DEFAULT CERT") { <td colspan="2"><span class="badge warning">Waiting…</span> Not issued yet. If this lasts, check Traefik's log.</td> }
+                    else if (served.Subject == "TRAEFIK DEFAULT CERT") { <td colspan="2"><span class="badge warning">Waiting…</span> Not issued yet. If this lasts, an Admin can see why under Certificate issuers.</td> }
                     else
                     {
                         var (label, tone) = ListCertificatesModel.Expiry(served.NotAfter);

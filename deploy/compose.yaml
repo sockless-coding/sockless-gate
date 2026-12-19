@@ -1,23 +1,24 @@
 name: sockless-gate
 
 services:
-  # Prepares the certificate volume once: gate must be able to write to it, and Docker can't create the mount point
-  # for "static" inside a read-only volume. Uses Traefik's image so that Traefik never waits for gate.
+  # Prepares the volumes once: gate must be able to write to them, and Docker can't create the mount point for
+  # "static" inside a read-only volume. Uses Traefik's image so that Traefik never waits for gate.
   prepare:
     image: traefik:v3.7.23
-    entrypoint: ["sh", "-c", "mkdir -p /certificates/static && chown 1654:1654 /certificates"]
+    entrypoint: ["sh", "-c", "mkdir -p /certificates/static && chown 1654:1654 /certificates /traefik-settings /crowdsec-settings && chmod 700 /traefik-settings /crowdsec-settings"]
     network_mode: none
-    volumes: [certificates:/certificates]
+    volumes: [certificates:/certificates, traefik-settings:/traefik-settings, crowdsec-settings:/crowdsec-settings]
 
   traefik:
     image: traefik:v3.7.23
     restart: unless-stopped
-    # Traefik never rotates its access log, so a small script next to it does. It has to live in this container: a
-    # separate one can't signal Traefik without Docker access, or doesn't come back when Traefik restarts.
-    entrypoint: ["sh", "-c", "sh /rotate.sh & exec /entrypoint.sh traefik"]
+    # Starts Traefik, and restarts it for settings from gate that it only reads at startup. Also rotates the access log,
+    # which Traefik never does. Both have to live in this container: a separate one can't signal Traefik without Docker
+    # access, or doesn't come back when Traefik restarts.
+    entrypoint: ["sh", "/run.sh"]
     ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
     environment:
-      # For the DNS challenge at Loopia. Other providers need other names: https://go-acme.github.io/lego/dns/
+      # Only for certificate resolvers in traefik.yml. Logins saved in Sockless Gate replace these.
       LOOPIA_API_USER: ${LOOPIA_API_USER:-}
       LOOPIA_API_PASSWORD: ${LOOPIA_API_PASSWORD:-}
       GATE_HOSTNAME: ${GATE_HOSTNAME:?}
@@ -27,7 +28,10 @@ services:
       # After editing ./traefik/dynamic, reload with: docker compose kill -s HUP traefik
       - certificates:/etc/traefik/dynamic:ro        # uploaded certificates, written by gate
       - ./traefik/dynamic:/etc/traefik/dynamic/static:ro
+      - ./traefik/run.sh:/run.sh:ro
       - ./traefik/rotate.sh:/rotate.sh:ro
+      - traefik-settings:/gate/settings:ro          # certificate issuers, written by gate
+      - traefik-status:/gate/status                 # what run.sh did with them
       - ./secrets/bouncer_key:/run/secrets/bouncer_key:ro
       - acme:/acme
       - geoblock:/data/geoblock
@@ -39,6 +43,7 @@ services:
   crowdsec:
     image: crowdsecurity/crowdsec:v1.8.3
     restart: unless-stopped
+    entrypoint: ["sh", "/run.sh"]            # also loads the firewall rules made in gate
     environment:
       COLLECTIONS: crowdsecurity/traefik crowdsecurity/appsec-virtual-patching crowdsecurity/appsec-generic-rules
       APPSEC_RULES: crowdsecurity/crs-4.31 crowdsecurity/crs-exclusion-plugin-nextcloud   # for the Strict level
@@ -51,6 +56,11 @@ services:
       BOUNCER_KEY_traefik: ${CROWDSEC_BOUNCER_KEY:?}   # same value as secrets/bouncer_key
     volumes:
       - ./crowdsec/acquis.yaml:/etc/crowdsec/acquis.yaml:ro
+      - ./crowdsec/run.sh:/run.sh:ro
+      - crowdsec-settings:/gate/settings:ro  # firewall rules, written by gate
+      - crowdsec-status:/gate/status         # what run.sh did with them
+      - ./crowdsec/appsec-rules/gate-custom.yaml:/etc/crowdsec/appsec-rules/gate-custom.yaml:ro
+      - ./crowdsec/appsec-configs/gate-custom.yaml:/etc/crowdsec/appsec-configs/gate-custom.yaml:ro
       - ./crowdsec/appsec-rules/gate.yaml:/etc/crowdsec/appsec-rules/gate.yaml:ro
       - ./crowdsec/appsec-rules/gate-no-exceptions.yaml:/etc/crowdsec/appsec-rules/gate-no-exceptions.yaml:ro
       - ./crowdsec/appsec-rules/gate-limits.yaml:/etc/crowdsec/appsec-rules/gate-limits.yaml:ro
@@ -62,6 +72,8 @@ services:
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data
       - traefik-logs:/var/log/traefik:ro
+    depends_on:
+      prepare: { condition: service_completed_successfully }
     networks: [edge, control]                # edge gives it outbound access for hub updates
 
   gate:
@@ -82,7 +94,11 @@ services:
       Gate__KeysPath: /keys
       Gate__CertificatesPath: /certificates
       Gate__ReservedHostnames__0: ${GATE_HOSTNAME:?}
-      # One entry per resolver in traefik.yml. Wildcard needs the DNS challenge.
+      Gate__TraefikSettingsPath: /services/traefik/settings
+      Gate__TraefikStatusPath: /services/traefik/status
+      Gate__CrowdSecSettingsPath: /services/crowdsec/settings
+      Gate__CrowdSecStatusPath: /services/crowdsec/status
+      # Issuers to begin with, to be completed under Certificates, Issuers. Only read at the very first start.
       Gate__CertResolvers__0__Name: le
       Gate__CertResolvers__0__Label: Let's Encrypt
       Gate__CertResolvers__0__Wildcard: "true"
@@ -92,6 +108,10 @@ services:
       - gate-keys:/keys                      # Data Protection keys, also needed to read stored certificates
       - certificates:/certificates
       - traefik-logs:/var/log/traefik:ro     # for statistics
+      - traefik-settings:/services/traefik/settings
+      - traefik-status:/services/traefik/status:ro
+      - crowdsec-settings:/services/crowdsec/settings
+      - crowdsec-status:/services/crowdsec/status:ro
     depends_on:
       db: { condition: service_started }
       prepare: { condition: service_completed_successfully }
@@ -118,6 +138,10 @@ volumes:
   certificates: {}
   geoblock: {}
   traefik-logs: {}
+  traefik-settings: {}
+  traefik-status: {}
+  crowdsec-settings: {}
+  crowdsec-status: {}
   crowdsec-config: {}
   crowdsec-data: {}
   gate-keys: {}

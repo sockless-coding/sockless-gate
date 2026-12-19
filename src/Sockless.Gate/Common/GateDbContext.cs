@@ -1,5 +1,7 @@
+using System.Text.Json;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.ChangeTracking;
 using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Common;
@@ -11,6 +13,9 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<ProxyHost> Hosts => Set<ProxyHost>();
     public DbSet<AccessPolicy> AccessPolicies => Set<AccessPolicy>();
     public DbSet<Certificate> Certificates => Set<Certificate>();
+    public DbSet<CertIssuer> Issuers => Set<CertIssuer>();
+    public DbSet<FirewallRule> FirewallRules => Set<FirewallRule>();
+    public DbSet<DnsAccount> DnsAccounts => Set<DnsAccount>();
     public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
     public DbSet<TrafficBucket> Traffic => Set<TrafficBucket>();
     public DbSet<BlockedRequest> BlockedRequests => Set<BlockedRequest>();
@@ -76,6 +81,21 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(c => c.Id).ValueGeneratedNever();
             e.HasIndex(c => c.Name).IsUnique();
         });
+        builder.Entity<CertIssuer>(e =>
+        {
+            e.Property(i => i.Id).ValueGeneratedNever();
+            e.Property(i => i.Challenge).HasConversion<string>();
+            e.HasIndex(i => i.Name).IsUnique();
+            e.HasOne<DnsAccount>().WithMany().HasForeignKey(i => i.DnsProvider).OnDelete(DeleteBehavior.Restrict);
+        });
+        builder.Entity<DnsAccount>().HasKey(a => a.Provider);
+        builder.Entity<FirewallRule>(e =>
+        {
+            e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.Conditions).HasColumnType("jsonb").HasConversion(
+                list => JsonSerializer.Serialize(list, (JsonSerializerOptions?)null), json => JsonSerializer.Deserialize<List<RuleCondition>>(json, (JsonSerializerOptions?)null)!,
+                new ValueComparer<List<RuleCondition>>((a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, HashCode.Combine), list => list.ToList()));
+        });
         builder.Entity<AuditEntry>(e =>
         {
             e.Property(a => a.Before).HasColumnType("jsonb");
@@ -95,6 +115,9 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         Hosts = await Hosts.Include(h => h.Routes.OrderBy(r => r.PathPrefix)).Include(h => h.Exceptions.OrderBy(x => x.PathPrefix).ThenBy(x => x.Rule)).AsSplitQuery().OrderBy(h => h.Name).ThenBy(h => h.Id).ToListAsync(ct),
         Policies = await AccessPolicies.OrderBy(p => p.Name).ToListAsync(ct),
         Certificates = await Certificates.OrderBy(c => c.Name).ToListAsync(ct),
+        Issuers = await Issuers.OrderBy(i => i.Label).ThenBy(i => i.Name).ToListAsync(ct),
+        DnsAccounts = await DnsAccounts.OrderBy(a => a.Provider).ToListAsync(ct),
+        FirewallRules = await FirewallRules.OrderBy(r => r.Name).ToListAsync(ct),
     };
 
     /// <summary>
