@@ -300,6 +300,25 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_geo_policy_can_also_allow_addresses()
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Dictionary<string, string> Fields(string ranges) => new() { ["Input.Name"] = "Office", ["Input.Kind"] = "AllowCountries", ["Input.Countries"] = "SE", ["Input.AllowedRanges"] = ranges };
+
+        Assert.Contains("is not an IP address or range", await (await admin.SubmitAsync("/policies/new", Fields("office"))).TextAsync());
+        Assert.Equal(0, await QueryAsync(db => db.AccessPolicies.CountAsync(p => p.Name == "Office", Ct)));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/policies/new", Fields("203.0.113.0/24\n198.51.100.7"))).StatusCode);
+        var policy = await QueryAsync(db => db.AccessPolicies.SingleAsync(p => p.Name == "Office", Ct));
+        Assert.Equal(["198.51.100.7/32", "203.0.113.0/24"], policy.AllowedRanges);
+        Assert.Contains("plus 2 address ranges", await admin.GetStringAsync("/policies", Ct));
+        Assert.Contains("203.0.113.0/24", await admin.GetStringAsync($"/policies/{policy.Id}", Ct));
+
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync($"/policies/{policy.Id}", Fields(""))).StatusCode);
+        Assert.Empty((await QueryAsync(db => db.AccessPolicies.SingleAsync(p => p.Name == "Office", Ct))).AllowedRanges);
+    }
+
+    [Fact]
     public async Task The_crowdsec_outage_setting_applies_to_hosts_without_their_own_choice()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

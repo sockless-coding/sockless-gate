@@ -262,7 +262,7 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
 - **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
-- **AccessPolicy**: public | allowed countries | blocked countries | LAN only
+- **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
 - **RuleException**: host, rule, path, description
 - **RoutingSettings**: one row with the defaults for all hosts
 - **User**: identity, role, enabled
@@ -272,6 +272,8 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **AuditEntry**: who changed what, when, before and after
 
 Generate one geo middleware per distinct policy, not per host, so identical policies share an instance. The country lookup is one shared middleware in the file provider (`geo-enrich@file`); the generated ones only block (`mode: block`) and always follow it.
+
+A geo policy can also let in public addresses whatever their country (`allowedIPBlocks`), up to 100 ranges. They skip only the country rule; the WAF and bans still apply. Local addresses are refused there, because they always pass. So are ranges wider than /8 (IPv6: /16), which would undo the policy. Viewers and Operators see how many ranges there are, not which.
 
 ### Config endpoint
 
@@ -328,6 +330,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 ### Known traps
 
 - **Geo `mode: block` does no lookup.** It only reads a country header set by an earlier middleware. Used alone with `banIfError: true`, it blocks everyone. It must follow `geo-enrich`.
+- **The geo plugin only reads ranges in CIDR notation** and refuses its whole configuration over one bad entry. Gate turns single addresses into ranges and checks them before saving.
 - **Traefik's file provider reads subdirectories but doesn't watch them.** That is why the certificate volume is the top directory and the hand-written files are in `static`. After editing those, run `docker compose kill -s HUP traefik`.
 - **A router's own `tls` section replaces the entry point's.** Generated routers therefore always carry one.
 - **The bouncer plugin shares state between all its instances.** Settings such as `updateMaxFailure` are taken from whichever instance starts first, so they must be the same in every WAF middleware.

@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261218202931_RuleExceptions";
+    public override string LastMigrationId => "20261219083525_PolicyAllowedRanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -97,6 +97,10 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<Guid>("Id")
                     .HasColumnType("uuid");
 
+                b.PrimitiveCollection<List<string>>("AllowedRanges")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
                 b.PrimitiveCollection<List<string>>("Countries")
                     .IsRequired()
                     .HasColumnType("text[]");
@@ -120,6 +124,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Id = new Guid("00000000-0000-0000-0000-000000000001"),
+                        AllowedRanges = new List<string>(),
                         Countries = new List<string>(),
                         Kind = "Public",
                         Name = "Public"
@@ -127,6 +132,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Id = new Guid("00000000-0000-0000-0000-000000000002"),
+                        AllowedRanges = new List<string>(),
                         Countries = new List<string>(),
                         Kind = "LanOnly",
                         Name = "LAN only"

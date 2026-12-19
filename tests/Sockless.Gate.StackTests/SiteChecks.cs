@@ -70,6 +70,14 @@ public sealed class SiteChecks(Stack stack)
             return blocked.Exists(r => r.Contains("geo") && r.Contains("United States") && r.Contains("12.0.0.")) &&
                 blocked.Exists(r => r.Contains("lan") && r.Contains("130.237.28."));
         });
+
+        // An allowed range gets in whatever its country, and only where the policy says so.
+        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.0.0/28" });
+        await Stack.EventuallyAsync("the allowed range gets in", async () => await stack.VisitAsync("american", "https://geo.example.com/") == 200);
+        Assert.Equal(200, await stack.VisitAsync("swede", "https://geo.example.com/"));
+        Assert.Equal(403, await stack.VisitAsync("american", "https://lan.example.com/"));
+        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.1.0/28" });
+        await Stack.EventuallyAsync("another range doesn't", async () => await stack.VisitAsync("american", "https://geo.example.com/") == 403);
     }
 }
 

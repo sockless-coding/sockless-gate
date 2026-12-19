@@ -7,6 +7,7 @@ Last updated: 2026-12-19. Read this first when picking the work up again, and up
 Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 
 - Hosts, path routes, geo and LAN-only policies, served to Traefik as a complete, checked config
+- Address ranges on a geo policy, for an office or VPN that gets in whatever its country
 - Certificates: ACME through Traefik, and uploaded PFX or PEM files
 - Firewall level per host (Standard, Strict, Strict for Nextcloud), exceptions for single rules, and what to do while CrowdSec is down
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted

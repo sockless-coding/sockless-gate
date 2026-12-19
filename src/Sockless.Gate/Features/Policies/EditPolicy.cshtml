@@ -26,6 +26,12 @@
             <p class="hint">Two-letter ISO codes, separated by commas.</p>
             <field-error for="Input.Countries" />
         </div>
+        <div class="field">
+            <label asp-for="Input.AllowedRanges">Also allow these addresses (optional)</label>
+            <textarea asp-for="Input.AllowedRanges" placeholder="203.0.113.0/24" autocapitalize="off" spellcheck="false"></textarea>
+            <p class="hint">Public IP addresses or ranges that get in whatever their country, such as an office or VPN. One per line. The local network always passes. The firewall and bans still apply.</p>
+            <field-error for="Input.AllowedRanges" />
+        </div>
     </section>
     <div class="actions"><button class="btn primary" type="submit">Save policy</button><a class="btn" href="/policies">Cancel</a></div>
 </form>

@@ -1,3 +1,5 @@
+using System.Security.Cryptography;
+using System.Text;
 using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Features.TraefikConfig;
@@ -124,8 +126,14 @@ public static class TraefikConfigGenerator
         return new(host.AcmeResolver, [.. wildcards.Select(w => new TlsDomain(w))]);
     }
 
-    private static string GeoName(AccessPolicy policy) =>
-        $"geo-{(policy.Kind == AccessKind.AllowCountries ? "allow" : "block")}-{string.Join('-', policy.Countries).ToLowerInvariant()}";
+    /// <summary>Says everything that differs between two geo middlewares, because policies with the same name share one.</summary>
+    private static string GeoName(AccessPolicy policy)
+    {
+        var name = $"geo-{(policy.Kind == AccessKind.AllowCountries ? "allow" : "block")}-{string.Join('-', policy.Countries).ToLowerInvariant()}";
+        return policy.AllowedRanges.Count == 0
+            ? name
+            : $"{name}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(',', policy.AllowedRanges))))[..16]}";
+    }
 
     private static Middleware GeoMiddleware(AccessPolicy policy)
     {
@@ -134,7 +142,8 @@ public static class TraefikConfigGenerator
         return new(Plugin: new(new(
             Mode: "block", CountryHeader: "X-IPCountry", LogStatusDetailHeader: "X-Geoblock-Decision", IpHeaders: ["x-real-ip"],
             AllowPrivate: true, BanIfError: true, DefaultAllow: !allow,
-            AllowedCountries: allow ? countries : null, BlockedCountries: allow ? null : countries)));
+            AllowedCountries: allow ? countries : null, BlockedCountries: allow ? null : countries,
+            AllowedIpBlocks: policy.AllowedRanges.Count == 0 ? null : [.. policy.AllowedRanges])));
     }
 
     private static bool SetsRulesOff(HttpSection http, string middleware) =>
