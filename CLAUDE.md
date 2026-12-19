@@ -55,6 +55,7 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 
 - Build: `dotnet build`
 - Test: `dotnet test` (needs Docker; starts a throwaway PostgreSQL)
+- Check the whole stack: `dotnet test --project tests/Sockless.Gate.StackTests` (minutes; run it after changing `deploy/`)
 - New migration: `dotnet tool restore`, then `dotnet ef migrations add <Name> -o Common/Migrations` in `src/Sockless.Gate`
 - Image: `docker build -f deploy/Dockerfile .`
 - Try it by hand: `run.bat` starts the complete stack on this PC, see `dev/README.md`

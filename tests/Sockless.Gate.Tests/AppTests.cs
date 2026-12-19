@@ -43,6 +43,17 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
     // ---- Authorization ----
 
+    [Theory]
+    [InlineData("/traefik/config")]
+    [InlineData("/Traefik/Config")]
+    public async Task The_config_is_never_served_under_the_hostname_of_the_admin_page(string path)
+    {
+        await _app.ReadyAsync();
+        using var request = new HttpRequestMessage(HttpMethod.Get, path) { Headers = { Host = "Gate.example.com" } };
+        request.Headers.Add("X-Gate-Key", GateApp.ConfigKey);
+        Assert.Equal(HttpStatusCode.NotFound, (await _app.Browser().SendAsync(request, Ct)).StatusCode);
+    }
+
     [Fact]
     public async Task Only_the_listed_endpoints_are_anonymous()
     {

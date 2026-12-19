@@ -64,7 +64,8 @@ src/Sockless.Gate/
   Integrations/       Traefik API client, CrowdSec LAPI client
   Domain/             entities and rules shared by slices
   Common/             database, options, sign-in, layout, RoutingChange
-tests/Sockless.Gate.Tests/
+tests/Sockless.Gate.Tests/        the app alone, with a throwaway database
+tests/Sockless.Gate.StackTests/   the whole installation from deploy/, run separately
 ```
 
 One deployable project to start with.
@@ -100,7 +101,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 
 - Only Traefik publishes ports. The UI is reached through a file-provider route with `lan-only` and TLS, so it doesn't depend on the config it generates.
 - If Traefik is down, the UI is unreachable. Recovery is by editing the file-provider config on the host; document this.
-- `/traefik/config` must not be reachable through that UI route: exclude the path in the router rule as well as requiring the shared secret.
+- `/traefik/config` must not be reachable through that UI route: the router rule excludes the path in any case, Gate refuses it under its own hostname, and it needs the shared secret.
 - Persist the Data Protection keys (`gate-keys`), otherwise every redeploy signs everyone out and uploaded private keys can no longer be read.
 - The app only answers to its own hostname (`AllowedHosts`), so a generated route can never expose it. Its own containers are also refused as backends.
 - The app retries while the database starts. Until it has read valid config, the config endpoint returns an error, never an empty result.
@@ -322,6 +323,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **Geo blocking and Let's Encrypt:** validation comes from several countries. The DNS challenge avoids that. The HTTP challenge is answered by Traefik itself on port 80, before any geo middleware, but a firewall with country rules in front would still break it.
 - **Client IPs:** geo rules and bans are only right if Traefik sees the real client address. Any proxy in front needs trusted-IP settings.
 - **OWASP CRS collections:** `crowdsecurity/appsec-crs` runs out of band but bans an IP after repeated violations. The Strict levels load the rule itself (`crowdsecurity/crs-4.31`) instead. In that version allowed methods are written as `|GET| |POST|`; another format refuses every request.
+- **Traefik is case-sensitive about paths and ASP.NET Core is not.** A rule that keeps a path of Gate out needs `PathRegexp` with `(?i)`.
 - **Private addresses are never banned** by CrowdSec's default whitelist. Test bans with public ones.
 - **Nginx Proxy Manager's host list leaves out the certificate's details**, such as the DNS challenge, even when asked to expand it. The certificate list has them.
 - **Nextcloud AIO** needs Traefik's address in `trusted_proxies`.

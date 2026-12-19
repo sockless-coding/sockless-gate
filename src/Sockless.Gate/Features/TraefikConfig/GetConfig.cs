@@ -30,6 +30,9 @@ public static class GetConfig
     private static async Task<IResult> HandleAsync(
         HttpRequest request, GateDbContext db, DatabaseStartup startup, IOptions<GateOptions> options, ILogger<TraefikDocument> logger, CancellationToken ct)
     {
+        // Traefik asks for http://gate:8080. Whoever uses the hostname of the admin page comes through its public route.
+        if (options.Value.ReservedHostnames.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
+            return Results.NotFound();
         if (!KeyMatches(request.Headers[KeyHeader].ToString(), options.Value.TraefikConfigKey))
             return Results.StatusCode(StatusCodes.Status401Unauthorized);
         if (!startup.IsReady)
