@@ -6,7 +6,8 @@
 #   run logs       follow the logs (add a name for one service: run logs gate)
 #
 # It differs from a real installation only in dev/compose.dev.yaml and the settings written to .local/dev: it listens on
-# this PC only, and gets its certificates from a test authority.
+# this PC only, and gets its certificates from a test authority. Gate's own pages use .NET's development certificate when
+# this PC trusts it.
 param([string]$Command = 'start', [string]$Service)
 
 $ErrorActionPreference = 'Stop'
@@ -42,6 +43,19 @@ function Test-PortFree($port) {
 
 function Get-Setting($name) { (Select-String -Path $envFile -Pattern "^$name=(.*)$").Matches[0].Groups[1].Value }
 
+# Browsers don't cache files from a site with a certificate warning, so every page would load its styles and fonts again
+# and flicker. .NET's development certificate avoids that: it covers *.dev.localhost. It is only used when it is already
+# trusted, because trusting it changes Windows' settings.
+function Export-TrustedCertificate($path) {
+    Remove-Item -Force -ErrorAction SilentlyContinue "$path.pem", "$path.key"
+    if (-not (Get-Command dotnet -ErrorAction SilentlyContinue)) { return $false }
+    $ErrorActionPreference = 'Continue'
+    & dotnet dev-certs https --check --trust *> $null
+    if ($LASTEXITCODE -ne 0) { return $false }
+    & dotnet dev-certs https --export-path "$path.pem" --format Pem --no-password *> $null
+    $LASTEXITCODE -eq 0 -and (Test-Path "$path.pem") -and (Test-Path "$path.key")
+}
+
 function Initialize-Settings {
     New-Item -ItemType Directory -Force (Join-Path $local 'dynamic') | Out-Null
 
@@ -62,9 +76,19 @@ GATE_SETUP_CODE=$(New-Secret)
 "@
     }
 
+    # Two names, because Traefik would keep preferring a certificate that the test authority once issued for the same one.
+    $script:trusted = Export-TrustedCertificate (Join-Path $local 'dynamic\dev')
+    $hostname = if ($script:trusted) { 'gate.dev.localhost' } else { 'gate.localhost' }
+    Write-Text $envFile ([IO.File]::ReadAllText($envFile) -replace '(?m)^GATE_HOSTNAME=.*$', "GATE_HOSTNAME=$hostname")
+
     # Everything else is made from the real files every time, so it follows changes in deploy/.
     Write-Text (Join-Path $local 'bouncer_key') (Get-Setting 'CROWDSEC_BOUNCER_KEY')
-    Write-Text (Join-Path $local 'dynamic\gate.yml') (Read-Text 'deploy\traefik\dynamic\gate.yml')
+    $gate = Read-Text 'deploy\traefik\dynamic\gate.yml'
+    if ($script:trusted) {
+        $gate = Edit-Text $gate 'tls: { certResolver: le }' 'tls: {}'
+        $gate += "`ntls:`n  certificates:`n    - { certFile: /etc/traefik/dynamic/static/dev.pem, keyFile: /etc/traefik/dynamic/static/dev.key }`n"
+    }
+    Write-Text (Join-Path $local 'dynamic\gate.yml') $gate
 
     # Docker's own network counts as LAN, and a test may claim another address (see dev/README.md).
     $middlewares = Read-Text 'deploy\traefik\dynamic\middlewares.yml'
@@ -96,6 +120,8 @@ switch ($Command) {
     'start' {
         Initialize-Settings
         Write-Host 'Building and starting. The first time takes a few minutes.'
+        # Traefik doesn't watch these files. This reloads them if it is already running.
+        & { $ErrorActionPreference = 'Continue'; docker @compose kill -s HUP traefik *> $null }
         Invoke-Docker @compose up -d --build
 
         $port = Get-Setting 'HTTPS_PORT'
@@ -110,14 +136,19 @@ switch ($Command) {
         if (-not $ready) { Fail 'Sockless Gate does not answer. Look at the log with: run logs gate' }
 
         Write-Host ''
-        Write-Host "  Sockless Gate   https://gate.localhost$suffix" -ForegroundColor Green
+        Write-Host "  Sockless Gate   https://$(Get-Setting 'GATE_HOSTNAME')$suffix" -ForegroundColor Green
         Write-Host "  Setup code      $(Get-Setting 'GATE_SETUP_CODE')   (asked for once)"
         Write-Host "  Try a site      add a host such as test.localhost with the backend: whoami"
         Write-Host "                  then open https://test.localhost$suffix"
         Write-Host ''
-        Write-Host '  Your browser warns about the certificate, because it comes from a test authority.'
+        if ($script:trusted) {
+            Write-Host '  Your browser warns about the certificates of the sites you add, because they come from a test authority.'
+        } else {
+            Write-Host '  Your browser warns about the certificate, because it comes from a test authority. Pages can flicker because of'
+            Write-Host '  that. To avoid both for Gate itself: dotnet dev-certs https --trust, and then run again.'
+        }
         Write-Host '  Stop with: run stop     Start over with: run reset     More: dev\README.md'
-        if (-not $env:NO_BROWSER) { Start-Process "https://gate.localhost$suffix" }
+        if (-not $env:NO_BROWSER) { Start-Process "https://$(Get-Setting 'GATE_HOSTNAME')$suffix" }
     }
     'stop' { if (Test-Path $envFile) { Invoke-Docker @compose stop } ; Write-Host 'Stopped. Everything is kept for next time.' }
     'reset' {
