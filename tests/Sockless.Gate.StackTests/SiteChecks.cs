@@ -1,0 +1,203 @@
+using System.Security.Cryptography;
+
+namespace Sockless.Gate.StackTests;
+
+// The classes in this file run at the same time, so every check uses hosts of its own.
+
+public sealed class SiteChecks(Stack stack)
+{
+    [Fact]
+    public async Task A_host_is_served_with_a_certificate_and_headers_until_it_is_deleted()
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("wiki.example.com");
+        await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://wiki.example.com/") == 200);
+
+        var plain = await admin.GetAsync("http://wiki.example.com/page");
+        Assert.Equal("https://wiki.example.com/page", plain.Headers.Location?.ToString());
+
+        await Stack.EventuallyAsync("the test authority issued a certificate", async () => (await admin.OpenAsync("https://wiki.example.com/")).Issuer.Contains("Pebble"));
+        var page = await admin.OpenAsync("https://wiki.example.com/");
+        Assert.Contains("max-age", page.Response.Headers.GetValues("Strict-Transport-Security").Single());
+        Assert.Contains("X-Forwarded-Proto: https", page.Text);
+        await Stack.EventuallyAsync("Gate shows the host as working", async () =>
+            (await admin.GateAsync("/hosts")).All("tbody tr").Exists(r => r.TextContent.Contains("wiki.example.com") && r.QuerySelector("td:nth-child(6) .badge.success") is not null));
+
+        await admin.SubmitAsync($"https://{Stack.GateHost}{host}/delete", "Delete wiki");
+        await Stack.EventuallyAsync("the site is gone", async () => await admin.StatusAsync("https://wiki.example.com/") == 404);
+    }
+
+    [Fact]
+    public async Task Gate_itself_is_only_reachable_where_it_should_be()
+    {
+        var browser = stack.Browser();
+        (string, string) key = ("X-Gate-Key", Stack.ConfigKey);
+        Assert.Equal(404, await browser.StatusAsync($"https://{Stack.GateHost}/traefik/config", key));
+        Assert.Equal(404, await browser.StatusAsync("https://unknown.example.com/", key));
+        Assert.Equal(404, await browser.StatusAsync("https://traefik/api/http/routers"));
+
+        // ASP.NET Core ignores case in addresses, and Traefik doesn't.
+        foreach (var path in (string[])["/Traefik/Config", "/TRAEFIK/config", "/%74raefik/config", "//traefik/config", "/traefik%2Fconfig", "/traefik/config/"])
+            Assert.Equal(404, await browser.StatusAsync($"https://{Stack.GateHost}{path}", key));
+
+        Assert.Equal(200, await browser.StatusAsync($"https://{Stack.GateHost}/sign-in"));
+        Assert.Equal(403, await stack.VisitAsync("swede", $"https://{Stack.GateHost}/sign-in"));
+        Assert.Equal(403, await stack.VisitAsync("swede", $"https://{Stack.GateHost}/sign-in", "X-Forwarded-For: 192.168.1.10", "X-Real-Ip: 192.168.1.10"));
+    }
+
+    [Fact]
+    public async Task Policies_look_at_the_real_address()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/new", "Save policy", new() { ["Input.Name"] = "Only Sweden", ["Input.Countries"] = "SE" });
+        var sweden = (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent.StartsWith("Only Sweden")).GetAttribute("value")!;
+        await admin.AddHostAsync("geo.example.com", new() { ["Input.AccessPolicyId"] = sweden });
+        await admin.AddHostAsync("lan.example.com", new() { ["Input.AccessPolicyId"] = "00000000-0000-0000-0000-000000000002" });
+
+        await Stack.EventuallyAsync("Sweden gets in", async () => await stack.VisitAsync("swede", "https://geo.example.com/") == 200);
+        await Stack.EventuallyAsync("the LAN gets in", async () => await admin.StatusAsync("https://lan.example.com/") == 200);
+        Assert.Equal(200, await admin.StatusAsync("https://geo.example.com/"));
+        Assert.Equal(403, await stack.VisitAsync("american", "https://geo.example.com/"));
+        Assert.Equal(403, await stack.VisitAsync("swede", "https://lan.example.com/"));
+
+        // Claiming another address doesn't help.
+        Assert.Equal(403, await stack.VisitAsync("american", "https://geo.example.com/", "X-Real-Ip: 130.237.28.5", "X-Forwarded-For: 130.237.28.5", "X-IPCountry: SE"));
+        Assert.Equal(403, await stack.VisitAsync("swede", "https://lan.example.com/", "X-Real-Ip: 192.168.1.10", "X-Forwarded-For: 192.168.1.10"));
+
+        await Stack.EventuallyAsync("the statistics know why", async () =>
+        {
+            var blocked = (await admin.GateAsync("/blocked")).All("tbody tr").ConvertAll(r => r.TextContent);
+            return blocked.Exists(r => r.Contains("geo") && r.Contains("United States") && r.Contains("12.0.0.")) &&
+                blocked.Exists(r => r.Contains("lan") && r.Contains("130.237.28."));
+        });
+    }
+}
+
+public sealed class FirewallChecks(Stack stack)
+{
+    [Fact]
+    public async Task An_exception_made_from_a_blocked_request_covers_that_path_only()
+    {
+        (string, string) skip = ("X-Gate-Rules-Off", "crowdsecurity/vpatch-env-access|");
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("app.example.com");
+        await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://app.example.com/") == 200);
+        Assert.Equal(403, await admin.StatusAsync("https://app.example.com/docs/.env"));
+        Assert.Equal(403, await admin.StatusAsync("https://app.example.com/docs/.env", skip)); // visitors can't make exceptions
+
+        string? link = null;
+        await Stack.EventuallyAsync("the blocked request is listed with its rule", async () =>
+        {
+            var row = (await admin.GateAsync("/blocked")).All("tbody tr").Find(r => r.TextContent.Contains("/docs/.env") && r.TextContent.Contains("vpatch-env-access"));
+            link = row?.QuerySelector("a[href*='/exceptions']")?.GetAttribute("href");
+            return link is not null;
+        });
+
+        var page = await admin.SubmitAsync($"https://{Stack.GateHost}{link}", "Add exception");
+        Assert.StartsWith(host, page.Url.AbsolutePath);
+        await Stack.EventuallyAsync("the exception works", async () => await admin.StatusAsync("https://app.example.com/docs/.env") == 200);
+        Assert.DoesNotContain("vpatch", (await admin.OpenAsync("https://app.example.com/docs/.env")).Text); // the site doesn't see it
+        Assert.Equal(403, await admin.StatusAsync("https://app.example.com/other/.env"));
+        Assert.Equal(403, await admin.StatusAsync("https://app.example.com/other/.env", skip));
+    }
+
+    [Fact]
+    public async Task Strict_also_stops_generic_attacks()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.AddHostAsync("standard.example.com");
+        await admin.AddHostAsync("strict.example.com", new() { ["Input.FirewallLevel"] = "Strict" });
+        await admin.AddHostAsync("cloud.example.com", new() { ["Input.FirewallLevel"] = "StrictNextcloud" });
+        foreach (var name in (string[])["standard", "strict", "cloud"])
+        {
+            await Stack.EventuallyAsync($"{name} is served", async () => await admin.StatusAsync($"https://{name}.example.com/?q=hello") == 200);
+            Assert.Equal(name == "standard" ? 200 : 403, await admin.StatusAsync($"https://{name}.example.com/?q=%3Cscript%3Ealert(1)%3C/script%3E"));
+            Assert.Equal(403, await admin.StatusAsync($"https://{name}.example.com/.env"));
+        }
+    }
+}
+
+public sealed class BanChecks(Stack stack)
+{
+    [Fact]
+    public async Task An_attacker_is_banned_everywhere_until_the_ban_is_lifted()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.AddHostAsync("target.example.com");
+        await Stack.EventuallyAsync("the site is served", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 200);
+        foreach (var path in (string[])[".env", ".git/config"])
+            Assert.Equal(403, await stack.VisitAsync("attacker", $"https://target.example.com/{path}"));
+
+        var limit = TimeSpan.FromMinutes(3); // Traefik fetches the list of bans once a minute
+        await Stack.EventuallyAsync("the attacker is banned", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 429, limit);
+        Assert.Equal(429, await stack.VisitAsync("attacker", "https://ready.example.com/"));
+        Assert.Equal(200, await stack.VisitAsync("american", "https://target.example.com/"));
+
+        var bans = await admin.GateAsync("/bans");
+        Assert.Contains("12.0.0.", Assert.Single(bans.All("tbody tr")).TextContent);
+        Assert.Contains("was lifted", (await admin.SubmitAsync(bans, "Lift ban")).Text);
+        await Stack.EventuallyAsync("the attacker gets in again", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 200, limit);
+    }
+}
+
+public sealed class CertificateChecks(Stack stack)
+{
+    [Fact]
+    public async Task An_uploaded_certificate_and_its_replacement_are_served_without_a_restart()
+    {
+        const string name = "upload.example.com", issuer = "Check upload CA";
+        using var key = RSA.Create(2048);
+        using var authority = TestCertificates.Authority(issuer, key);
+        var admin = await stack.AdminAsync();
+
+        async Task UploadAsync(string path)
+        {
+            var (certificate, privateKey) = TestCertificates.Issue(authority, name);
+            var page = await admin.SubmitAsync($"https://{Stack.GateHost}{path}", "Save certificate",
+                files: [("Input.Files", "site.crt", certificate), ("Input.Files", "site.key", privateKey)]);
+            Assert.True(page.Url.AbsolutePath == "/certificates", $"The certificate was not saved. {page.Text}");
+        }
+
+        await UploadAsync("/certificates/new");
+        var choice = (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent.Contains(name)).GetAttribute("value")!;
+        await admin.AddHostAsync(name, new() { ["Input.Certificate"] = choice });
+        await Stack.EventuallyAsync("the uploaded certificate is served", async () =>
+            await admin.OpenAsync($"https://{name}/") is { Status: 200 } page && page.Issuer.Contains(issuer));
+
+        var first = (await admin.OpenAsync($"https://{name}/")).Thumbprint;
+        await UploadAsync($"/certificates/{choice["uploaded:".Length..]}/replace");
+        await Stack.EventuallyAsync("the new certificate is served", async () =>
+            await admin.OpenAsync($"https://{name}/") is { Status: 200 } page && page.Issuer.Contains(issuer) && page.Thumbprint != first);
+    }
+}
+
+public sealed class SignInChecks(Stack stack)
+{
+    [Fact]
+    public async Task The_sign_out_button_signs_out()
+    {
+        var admin = await stack.AdminAsync();
+        Assert.Equal("/sign-in", (await admin.SubmitAsync($"https://{Stack.GateHost}/hosts", "Sign out")).Url.AbsolutePath);
+        Assert.Equal("/sign-in", (await admin.GateAsync("/hosts")).Url.AbsolutePath);
+    }
+
+    [Theory]
+    [InlineData("anna", "/users", true)]
+    [InlineData("olof", "/hosts/new", true)]
+    [InlineData("olof", "/users", false)]
+    [InlineData("nobody", "/hosts", false)]
+    public async Task Groups_at_the_provider_decide_what_is_allowed(string user, string path, bool allowed)
+    {
+        var browser = stack.Browser();
+        await Stack.EventuallyAsync("Keycloak answers", async () =>
+            await browser.StatusAsync($"https://{Stack.LoginHost}:8443/realms/main/.well-known/openid-configuration") == 200, TimeSpan.FromMinutes(3));
+
+        var start = (await browser.GateAsync("/sign-in")).All("a").Single(a => a.TextContent == "Sign in with Example login");
+        var login = await browser.GateAsync(start.GetAttribute("href")!);
+        Assert.Equal(Stack.LoginHost, login.Url.Host);
+        var back = await browser.SubmitAsync(login, "Sign In", new() { ["username"] = user, ["password"] = Stack.Password });
+        Assert.Equal(Stack.GateHost, back.Url.Host);
+        Assert.Equal(user == "nobody" ? "/sign-in" : "/overview", back.Url.AbsolutePath);
+        Assert.Equal(allowed, (await browser.GateAsync(path)).Url.AbsolutePath == path);
+    }
+}

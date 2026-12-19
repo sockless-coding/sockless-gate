@@ -2,7 +2,8 @@
 http:
   routers:
     gate:
-      rule: "Host(`{{ env "GATE_HOSTNAME" }}`) && !PathPrefix(`/traefik`)"
+      # (?i) because Gate ignores case in addresses, and Traefik does not.
+      rule: "Host(`{{ env "GATE_HOSTNAME" }}`) && !PathRegexp(`(?i)^/traefik`)"
       entryPoints: [websecure]
       service: gate
       middlewares: [lan-only, secure-headers]

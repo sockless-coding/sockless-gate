@@ -14,6 +14,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md))
+- Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
 
 ## Not proven yet
 
@@ -33,13 +34,12 @@ The plan is one unimportant host next to Nginx Proxy Manager first, then Nextclo
 
 In this order, unless the trial brings up something more urgent:
 
-1. **Keep the checks of the whole stack in the repository.** So far they were throwaway scripts. They found bugs that the tests in `tests/` can't, such as Traefik not watching subdirectories and the sign-out button never having worked.
-2. **Sign-in through Active Directory directly (LDAP).** Nice to have, and only if OpenID Connect doesn't cover it.
+1. **Sign-in through Active Directory directly (LDAP).** Nice to have, and only if OpenID Connect doesn't cover it.
 
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 
 ## Things that are easy to get wrong
 
-- Check changes to `deploy/` against the running stack, not only with `dotnet test`. `run.bat` is the quickest way.
+- Check changes to `deploy/` against the running stack, not only with `dotnet test`: run `dotnet test --project tests/Sockless.Gate.StackTests`. To look at something by hand, use `run.bat`.
 - "Known traps" in [DESIGN.md](DESIGN.md) lists what Traefik, CrowdSec and their plugins do unexpectedly. Add to it.
-- `dev/run.ps1` makes its settings from the files in `deploy/` and stops with a message when a text it replaces has changed there.
+- `dev/run.ps1` and `tests/Sockless.Gate.StackTests/Stack.cs` make their settings from the files in `deploy/` and stop with a message when a text they replace has changed there.

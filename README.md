@@ -127,7 +127,7 @@ Both scripts are in `deploy/` and need only Docker and a shell.
 
 `run.bat` starts the complete stack on a Windows PC with Docker Desktop, with a test site and a test certificate authority. See [dev/README.md](dev/README.md).
 
-`dotnet build` and `dotnet test` need the .NET 11 SDK and Docker. The design is in [docs/DESIGN.md](docs/DESIGN.md), and where the project stands in [docs/STATUS.md](docs/STATUS.md).
+`dotnet build` and `dotnet test` need the .NET 11 SDK and Docker. After changing anything in `deploy/`, also run the [checks of the whole stack](tests/Sockless.Gate.StackTests/README.md). The design is in [docs/DESIGN.md](docs/DESIGN.md), and where the project stands in [docs/STATUS.md](docs/STATUS.md).
 
 ## Licence
 

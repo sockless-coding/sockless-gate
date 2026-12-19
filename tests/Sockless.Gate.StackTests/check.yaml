@@ -1,0 +1,59 @@
+# Added to deploy/compose.yaml and deploy/compose.oidc.yaml for the checks. Paths are relative to the copy of deploy/.
+x-visitor: &visitor
+  image: curlimages/curl:latest
+  entrypoint: ["sleep", "86400"]
+  init: true
+
+services:
+  traefik:
+    restart: "no"
+    environment: { INTERVAL: "2" }   # for rotate.sh
+    volumes: ["./pebble-root.pem:/pebble-root.pem:ro"]
+    networks: [sweden, america]
+
+  gate:
+    image: sockless-gate:check
+    restart: "no"
+    environment:
+      Gate__CertResolvers__0__Wildcard: "false"
+
+  crowdsec:
+    restart: "no"
+    environment: { DISABLE_ONLINE_API: "true" }   # don't report the attacks below to CrowdSec
+
+  db: { restart: "no" }
+
+  # Issues certificates like Let's Encrypt does, and accepts every name.
+  pebble:
+    image: ghcr.io/letsencrypt/pebble:latest
+    environment: { PEBBLE_VA_ALWAYS_VALID: "1", PEBBLE_VA_NOSLEEP: "1" }
+    networks: [edge]
+
+  whoami:
+    image: traefik/whoami:latest
+    networks: [edge]
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.8.3
+    command: start-dev --import-realm
+    environment:
+      KC_HOSTNAME: https://login.example.com:8443
+      KC_HTTPS_CERTIFICATE_FILE: /keycloak/server.crt
+      KC_HTTPS_CERTIFICATE_KEY_FILE: /keycloak/server.key
+    volumes:
+      - ./keycloak:/keycloak:ro
+      - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
+    ports: ["127.0.0.1:${KEYCLOAK_PORT}:8443"]
+    networks: { outbound: { aliases: [login.example.com] } }
+
+  # Visitors from outside, with addresses that really belong to these countries. Traefik sees them as they are, so
+  # nothing has to trust a header for this.
+  swede: { <<: *visitor, networks: [sweden] }
+  american: { <<: *visitor, networks: [america] }
+  attacker: { <<: *visitor, networks: [america] }
+
+# Internal, because Docker may otherwise send requests from this machine through one of them after a restart of Traefik.
+# They would then come from a foreign address, and LAN-only would refuse them.
+networks:
+  sweden: { internal: true, ipam: { config: [{ subnet: 130.237.28.0/28 }] } }
+  america: { internal: true, ipam: { config: [{ subnet: 12.0.0.0/28 }] } }
