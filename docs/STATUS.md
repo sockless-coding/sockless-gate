@@ -29,11 +29,11 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
 8. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
 
-The plan is one unimportant host next to Nginx Proxy Manager first, then Nextcloud, then the rest of the roughly 11 hosts.
+The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 
 ## Next
 
-Nothing is planned until the trial with a real installation, which decides what comes next.
+The trial in [TRIAL.md](TRIAL.md). Nothing else is planned until then, because it decides what comes next.
 
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 

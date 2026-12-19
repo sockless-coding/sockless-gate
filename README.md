@@ -31,6 +31,8 @@ To try it next to another proxy, set `HTTP_PORT` and `HTTPS_PORT` in `.env`.
 
 ## Move from Nginx Proxy Manager
 
+The [trial checklist](docs/TRIAL.md) covers the whole move, including how to go back. This is only the import.
+
 1. In `deploy/`, save its hosts to a file. The script signs in to its API and only reads, with SQLite as well as MySQL:
 
    ```
@@ -39,7 +41,7 @@ To try it next to another proxy, set `HTTP_PORT` and `HTTPS_PORT` in `.env`.
 
 2. In Sockless Gate, choose **Hosts**, then **Import**, and pick `npm-export.json`. The page shows what is different for each host before anything is saved.
 3. Delete the file. It can contain secrets from custom Nginx configuration.
-4. Imported hosts are switched off. Turn them on one at a time, when the DNS or port forwarding is about to point here.
+4. Imported hosts are switched off. Check each one before you turn it on. One that uses the HTTP challenge can only get its certificate once port 80 leads here.
 
 Access lists, custom Nginx configuration, redirections, 404 hosts, streams and certificate files are not imported. Hosts with an access list are suggested as LAN only.
 
