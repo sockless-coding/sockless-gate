@@ -13,7 +13,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
-- `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md))
+- `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md)). Gate's own pages use .NET's development certificate there, because browsers don't cache styles and fonts behind a certificate warning
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
 
 ## Not proven yet

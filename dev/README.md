@@ -9,6 +9,8 @@
 | `run reset` | Deletes all data, for an empty installation |
 | `run logs gate` | Follows the log of one service: `gate`, `traefik`, `crowdsec` or `db` |
 
+Gate is at `https://gate.dev.localhost` if this PC trusts .NET's development certificate. If not, it is at `https://gate.localhost`, the browser shows a warning, and pages can flicker while loading, because browsers don't cache files from a site with a certificate warning. To fix both, run `dotnet dev-certs https --trust` (needs the .NET SDK) and then `run` again.
+
 After changing code, run `run` again. It listens on this PC only. Passwords are random and kept in `.local/dev`, which Git ignores.
 
 ## Things to try
