@@ -10,7 +10,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Certificates: ACME through Traefik, and uploaded PFX or PEM files
 - Firewall level per host (Standard, Strict, Strict for Nextcloud), exceptions for single rules, and what to do while CrowdSec is down
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
-- Users with three roles, two-factor sign-in, audit log
+- Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider, audit log
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md))
@@ -25,6 +25,7 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 4. `backup.sh` and `restore.sh` on Linux, and restoring a backup into a newer version of Gate
 5. An authenticator app on a real phone
 6. The import with the real Nginx Proxy Manager. It was tested with a fresh 2.17.1 on SQLite and made-up hosts, not with MySQL or an older version
+7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
 
 The plan is one unimportant host next to Nginx Proxy Manager first, then Nextcloud, then the rest of the roughly 11 hosts.
 
@@ -32,8 +33,8 @@ The plan is one unimportant host next to Nginx Proxy Manager first, then Nextclo
 
 In this order, unless the trial brings up something more urgent:
 
-1. **Sign-in through OpenID Connect or Active Directory.** Nice to have. Roles are a claim already, so authorization doesn't change. A local Admin must always remain.
-2. **Keep the checks of the whole stack in the repository.** So far they were throwaway scripts. They found bugs that the tests in `tests/` can't, such as Traefik not watching subdirectories and the sign-out button never having worked.
+1. **Keep the checks of the whole stack in the repository.** So far they were throwaway scripts. They found bugs that the tests in `tests/` can't, such as Traefik not watching subdirectories and the sign-out button never having worked.
+2. **Sign-in through Active Directory directly (LDAP).** Nice to have, and only if OpenID Connect doesn't cover it.
 
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 

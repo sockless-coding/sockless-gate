@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Auth;
 using Sockless.Gate.Features.Certificates;
 using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
@@ -19,7 +20,8 @@ using Sockless.Gate.Integrations.Traefik;
 var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
-services.AddOptions<GateOptions>().BindConfiguration("Gate").ValidateDataAnnotations().ValidateOnStart();
+services.AddOptions<GateOptions>().BindConfiguration("Gate").ValidateDataAnnotations()
+    .Validate(gate => gate.Oidc.IsValid, "Gate__Oidc needs an https Authority, a ClientId, and at least one of AdminGroup, OperatorGroup and ViewerGroup.").ValidateOnStart();
 services.AddDbContext<GateDbContext>((provider, db) =>
     db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Gate")));
 services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
@@ -31,8 +33,9 @@ services.AddDataProtection().SetApplicationName("sockless-gate");
 services.AddOptions<KeyManagementOptions>().Configure<IOptions<GateOptions>, ILoggerFactory>((keys, gate, logs) =>
     keys.XmlRepository = new FileSystemXmlRepository(Directory.CreateDirectory(gate.Value.KeysPath), logs));
 
-// Sign-in: local accounts today. Authorization below only looks at the role claim, so other schemes can be added.
+// Sign-in: local accounts, and optionally an OpenID Connect provider. Authorization below only looks at the role claim.
 services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
+services.AddOidc(builder.Configuration);
 services.AddIdentityCore<GateUser>(identity =>
     {
         identity.Password.RequiredLength = 12;
@@ -55,6 +58,18 @@ services.ConfigureApplicationCookie(cookie =>
     cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
     cookie.LoginPath = "/sign-in";
     cookie.AccessDeniedPath = "/access-denied";
+    var checkStamp = cookie.Events.OnValidatePrincipal;
+    cookie.Events.OnValidatePrincipal = async context =>
+    {
+        if (!await OidcSetup.HasEndedAsync(context))
+            await checkStamp(context);
+    };
+});
+// Holds the provider's answer for the one redirect between its callback and /sign-in/external.
+services.Configure<CookieAuthenticationOptions>(IdentityConstants.ExternalScheme, cookie =>
+{
+    cookie.Cookie.Name = "sockless-gate-external";
+    cookie.Cookie.SecurePolicy = builder.Environment.IsDevelopment() ? CookieSecurePolicy.SameAsRequest : CookieSecurePolicy.Always;
 });
 // Holds only "this user's password was right" while the second step is open.
 services.Configure<CookieAuthenticationOptions>(IdentityConstants.TwoFactorUserIdScheme, cookie =>

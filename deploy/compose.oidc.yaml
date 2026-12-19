@@ -1,0 +1,27 @@
+# Adds sign-in through an OpenID Connect provider. To use it, fill in the OIDC_ settings in .env and add this line there:
+#
+#   COMPOSE_FILE=compose.yaml:compose.oidc.yaml
+#
+# Every docker compose command, backup.sh and restore.sh then include it. See "Sign-in through a provider" in README.md.
+services:
+  gate:
+    environment:
+      Gate__Oidc__Authority: ${OIDC_AUTHORITY:?}
+      Gate__Oidc__ClientId: ${OIDC_CLIENT_ID:?}
+      Gate__Oidc__ClientSecret: ${OIDC_CLIENT_SECRET:-}
+      Gate__Oidc__Label: ${OIDC_LABEL:-single sign-on}
+      Gate__Oidc__Scopes: ${OIDC_SCOPES:-openid profile}
+      Gate__Oidc__NameClaim: ${OIDC_NAME_CLAIM:-preferred_username}
+      Gate__Oidc__RoleClaim: ${OIDC_ROLE_CLAIM:-groups}
+      Gate__Oidc__AdminGroup: ${OIDC_ADMIN_GROUP:-}
+      Gate__Oidc__OperatorGroup: ${OIDC_OPERATOR_GROUP:-}
+      Gate__Oidc__ViewerGroup: ${OIDC_VIEWER_GROUP:-}
+      # The second directory is for the certificate of a company CA, if the provider uses one.
+      SSL_CERT_DIR: /etc/ssl/certs:/extra-ca
+    volumes:
+      - ./secrets/ca:/extra-ca:ro
+    networks: [outbound]
+
+networks:
+  # Gate has to ask the provider for each sign-in. Nothing else is on this network, and Gate publishes no ports.
+  outbound: {}

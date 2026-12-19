@@ -22,9 +22,16 @@ public sealed class ChangePasswordModel(UserManager<GateUser> users, SignInManag
 
     [BindProperty] public PasswordInput Input { get; set; } = new();
 
+    public bool IsExternal { get; private set; }
+
+    public async Task OnGetAsync() => IsExternal = await users.GetUserAsync(User) is { IsExternal: true };
+
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
-        if (!ModelState.IsValid || await users.GetUserAsync(User) is not { } user)
+        if (await users.GetUserAsync(User) is not { } user)
+            return Challenge();
+        IsExternal = user.IsExternal;
+        if (!ModelState.IsValid || IsExternal)
             return Page();
 
         var result = await users.ChangePasswordAsync(user, Input.Current, Input.New);

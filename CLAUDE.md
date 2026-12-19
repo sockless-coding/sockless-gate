@@ -36,7 +36,7 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 
 - Razor Pages, rooted at `Features/`. Plain server-rendered forms; no client-side framework and no inline script or style (the CSP blocks them).
 - PostgreSQL through EF Core. Migrations are checked in.
-- ASP.NET Core Identity for local accounts. Keep sign-in separate from authorization so OIDC and AD can be added later.
+- ASP.NET Core Identity for local accounts, and optionally an OpenID Connect provider. Keep sign-in separate from authorization so AD can be added later.
 - Everything ships as containers through `deploy/compose.yaml`. The app must run as a non-root user and must not need the Docker socket.
 
 ## How changes to routing work

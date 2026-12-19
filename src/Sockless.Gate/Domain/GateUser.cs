@@ -8,5 +8,8 @@ public sealed class GateUser : IdentityUser<Guid>
     public bool Enabled { get; set; } = true;
     public DateTimeOffset CreatedAt { get; set; } = DateTimeOffset.UtcNow;
 
-    public object Snapshot() => new { UserName, Role = Role.ToString(), Enabled, TwoFactor = TwoFactorEnabled };
+    /// <summary>Signs in through the OpenID Connect provider, which also decides the role. Has no password here.</summary>
+    public bool IsExternal => PasswordHash is null;
+
+    public object Snapshot() => new { UserName, Role = Role.ToString(), Enabled, TwoFactor = TwoFactorEnabled, External = IsExternal };
 }

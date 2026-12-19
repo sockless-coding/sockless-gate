@@ -63,7 +63,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
                 open.Add(endpoint.RoutePattern.RawText!.TrimStart('/'));
         }
 
-        Assert.Equal(["health", "setup", "sign-in", "sign-in/code", "traefik/config"], open);
+        Assert.Equal(["health", "setup", "sign-in", "sign-in/code", "sign-in/external", "traefik/config"], open);
     }
 
     [Fact]

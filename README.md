@@ -60,6 +60,23 @@ _acme-challenge.app.example.com.  CNAME  app-example-com.acme.example.net.
 
 For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`. Another DNS provider works by changing `provider` in `traefik.yml` and the variables in `compose.yaml`; see the [list](https://go-acme.github.io/lego/dns/). The admin page itself uses `le`.
 
+## Sign-in through a provider
+
+Optional. Users can sign in through an OpenID Connect provider such as Keycloak, Authentik, Authelia or Microsoft Entra ID. Local accounts keep working next to it.
+
+1. At the provider, register an application with a client secret and the redirect address `https://<GATE_HOSTNAME>/signin-oidc`.
+2. Let it send the user's groups in a claim named `groups`. If it uses another name, set `OIDC_ROLE_CLAIM`.
+   - Keycloak: add a *Group Membership* mapper to the client and turn off *Full group path*.
+   - Entra ID: define app roles, assign them, and set `OIDC_ROLE_CLAIM=roles`.
+   - If the provider needs an extra scope for groups, set for example `OIDC_SCOPES=openid profile groups`.
+3. In `.env`, uncomment `COMPOSE_FILE` and the `OIDC_` lines and fill them in. You need at least one of the three groups.
+4. If the provider's certificate comes from a company CA, put the CA certificate (PEM) in `secrets/ca/`.
+5. Run `docker compose up -d`. The sign-in page now has a second button.
+
+The provider decides the role, each time someone signs in. Sessions last at most 12 hours, so that is how long a removed group can still work; to end access at once, turn the user off under **Users**. Keep at least one local Admin for when the provider is down.
+
+This gives Gate's container outgoing network access, which it doesn't have otherwise.
+
 ## Firewall levels
 
 | Level | Stops | Use it for |

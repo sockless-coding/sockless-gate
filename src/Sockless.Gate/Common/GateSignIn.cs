@@ -5,7 +5,7 @@ using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Common;
 
-/// <summary>Puts the local role in the cookie. OIDC claims or AD groups can later map onto the same claim.</summary>
+/// <summary>Puts the stored role in the cookie. For users from an OpenID Connect provider it is stored at every sign-in.</summary>
 public sealed class GateClaimsFactory(UserManager<GateUser> users, IOptions<IdentityOptions> options)
     : UserClaimsPrincipalFactory<GateUser>(users, options)
 {

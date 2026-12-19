@@ -4,13 +4,14 @@ using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Features.Auth;
 
 [AllowAnonymous]
-public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db) : PageModel
+public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db, IOptions<GateOptions> options) : PageModel
 {
     public sealed class SignInInput
     {
@@ -24,8 +25,16 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
     [BindProperty] public SignInInput Input { get; set; } = new();
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
 
-    public async Task<IActionResult> OnGetAsync(CancellationToken ct) =>
-        await db.Users.AnyAsync(ct) ? Page() : Redirect("/setup");
+    public OidcOptions Oidc => options.Value.Oidc;
+
+    public async Task<IActionResult> OnGetAsync(string? problem, CancellationToken ct)
+    {
+        if (!await db.Users.AnyAsync(ct))
+            return Redirect("/setup");
+        if (Oidc.IsOn && SignInExternalModel.Describe(problem, Oidc.Label) is { } message)
+            ModelState.AddModelError("", message);
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
@@ -33,9 +42,10 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
             return Page();
 
         var user = await signIn.UserManager.FindByNameAsync(Input.UserName);
-        if (user is null)
+        if (user is null or { IsExternal: true })
         {
-            // Spend the same time as for a real account, so response times don't reveal which names exist.
+            // Spend the same time as for a real account, so response times don't reveal which names exist. Accounts without
+            // a password end here too: otherwise anyone could lock them by guessing.
             signIn.UserManager.PasswordHasher.HashPassword(new GateUser(), Input.Password);
         }
         else

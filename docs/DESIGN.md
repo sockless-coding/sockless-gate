@@ -14,7 +14,7 @@ Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes
 - The controller is a custom application that controls both Traefik and the WAF.
 - Stack: C# on .NET 11 with ASP.NET Core, structured as vertical slices.
 - Authentication is required, with role-based authorization.
-- Local accounts come first. Active Directory and OpenID Connect are nice to have, later.
+- Local accounts come first, with OpenID Connect as an option next to them. Active Directory is nice to have, later.
 - Everything is deployed as a Docker stack.
 - Traffic and block statistics are collected and shown in an easy overview.
 - The UI follows a separate design document in its own repository (reference in `CLAUDE.md`).
@@ -79,8 +79,20 @@ One deployable project to start with.
 - ASP.NET Core Identity with local accounts, cookie sessions, and lockout after failed attempts. Optional two-factor sign-in with an authenticator app (TOTP) and ten recovery codes.
 - Two-factor sign-in is each user's own choice. Setting it up, turning it off and making new codes need the password. Wrong codes count towards the same lockout as wrong passwords.
 - The authenticator key is encrypted with Data Protection and recovery codes are stored as hashes; Identity would store both as plain text. An Admin can turn it off for someone who lost their phone, and `README.md` has a command for when that is the only Admin.
-- Roles are stored locally. Later, OIDC claims or AD groups map onto the same roles, so authorization code doesn't change.
-- At least one local Admin always remains, so an AD or OIDC outage can't lock everyone out.
+- Roles are stored locally. A provider's groups map onto the same roles, so authorization code doesn't know the difference.
+- At least one Admin with a password always remains, so an outage of the provider can't lock everyone out.
+
+### Sign-in through OpenID Connect
+
+Optional, through `deploy/compose.oidc.yaml`. Tested with Keycloak 26.8.3; other providers are untested.
+
+- **Network.** Gate has to contact the provider, so the extra file adds an outgoing network. Without it Gate stays on its two internal ones.
+- **Accounts** are made on first sign-in and recognised by the provider's address and permanent identifier. They are never matched with a local account by name, because someone who can choose a name at the provider could then take that account over. If the name is taken, sign-in is refused.
+- **Roles** come from a claim with groups, at every sign-in. The highest matching group wins, and none means no access. A changed or lost role also ends the user's other sessions. An Admin can turn an account off, but not change its role.
+- **Sessions** end 12 hours after signing in, also while in use, because the groups are not checked in between. The cookie's own expiry isn't enough: the security stamp check renews it on every request.
+- These accounts have no password. Password sign-in treats them as unknown, so they can't be locked by guessing. Two-factor sign-in is left to the provider.
+- Authorization code flow with PKCE. The sign-in page uses a link, because the content security policy stops a form from leading to another site.
+- Signing out of Gate doesn't sign the user out of the provider.
 
 ### Deployment
 
@@ -116,7 +128,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
-- Exceptions: sign-in and its second step, first setup, static files (styles, fonts, icons), the health check and `/traefik/config`, which uses its own shared secret.
+- Exceptions: sign-in, its second step and the return from the OpenID Connect provider (`/sign-in/external` and `/signin-oidc`), first setup, static files (styles, fonts, icons), the health check and `/traefik/config`, which uses its own shared secret.
 - First run creates one Admin through a one-time setup step, which asks for the `GATE_SETUP_CODE` from `.env` and disappears once a user exists. No default password. The last Admin can't be removed.
 
 ### Certificates
