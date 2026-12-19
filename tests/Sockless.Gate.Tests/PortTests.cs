@@ -28,7 +28,7 @@ public sealed class FakePort : IAsyncDisposable
         _app.Urls.Add("http://127.0.0.1:0");
         _app.MapGet("/api/stack", (HttpRequest request) => Answer(request, """
             {"name":"sockless-gate","endpoint":"local","state":"running","deployed":"2026-12-01T10:00:00+00:00","problem":null,"canOperate":true,
-             "services":[{"name":"traefik","image":"traefik:v3.7.23","running":1,"containers":1,"updateAvailable":false},{"name":"gate","image":"ghcr.io/example/gate:latest","running":0,"containers":1,"updateAvailable":true},{"name":"db","image":"postgres:18","running":1,"containers":1,"updateAvailable":null}],
+             "services":[{"name":"traefik","image":"traefik:v3.8.3","running":1,"containers":1,"updateAvailable":false},{"name":"gate","image":"ghcr.io/example/gate:latest","running":0,"containers":1,"updateAvailable":true},{"name":"db","image":"postgres:18","running":1,"containers":1,"updateAvailable":null}],
              "lastJob":{"operation":"update","status":"failed","message":"The registry didn't answer.","started":"2026-12-19T10:00:00+00:00","finished":"2026-12-19T10:00:09+00:00"}}
             """, 200));
         _app.MapPost("/api/stack/{operation}", (HttpRequest request) =>
@@ -89,7 +89,7 @@ public sealed class PortTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.True(connected.Headers.Location?.ToString() == "/services", await connected.TextAsync());
 
         var page = await (await admin.GetAsync("/services", Ct)).TextAsync();
-        Assert.Contains("traefik:v3.7.23", page);
+        Assert.Contains("traefik:v3.8.3", page);
         Assert.Contains("Update available", page);
         Assert.Contains("The registry didn't answer.", page);
 

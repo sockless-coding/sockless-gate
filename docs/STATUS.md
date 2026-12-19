@@ -18,6 +18,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Managing Traefik and CrowdSec from the UI: certificate issuers and DNS logins, bans by hand, firewall rules of your own, restarting and reloading, and updating the containers through Sockless Port (its API is on the branch `feature/stack-api` there)
 - Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
+- Traefik raised from 3.7.23 to 3.8.3, because 3.7 only gets critical and security fixes since 3.8 came out. All checks of the whole stack pass with it
 
 ## Not proven yet
 

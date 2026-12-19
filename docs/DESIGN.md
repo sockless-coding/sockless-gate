@@ -283,7 +283,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - Another CA gets another storage file. Traefik would otherwise keep using test certificates after a switch to real ones.
 - DNS logins are encrypted with Data Protection and never shown again. Traefik gets them as files, read through `<NAME>_FILE`, so they are not in its environment. Someone who takes over Gate can change DNS with them.
 - Traefik can use one login per DNS provider, so issuers share it.
-- The providers are a fixed list. Each was checked against Traefik 3.7.23: it knows the name and reads these fields from files. Route 53 is missing, because that could not be confirmed for it.
+- The providers are a fixed list. Each was checked against Traefik 3.7.23, and 3.8.3 has the same version of the DNS library (lego 5.10.3): it knows the name and reads these fields from files. Route 53 is missing, because that could not be confirmed for it.
 - Traefik only reads issuers at startup, so a change restarts it: every site is away for a few seconds. `run.sh` does that inside the container.
 - Traefik starts with almost any mistake in these settings, and only stops on broken YAML. Gate therefore checks the fields, and shows Traefik's own errors about certificates, with the secrets removed.
 
