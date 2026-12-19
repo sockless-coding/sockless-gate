@@ -492,3 +492,4 @@ deploy/secrets/
 deploy/traefik/traefik.yml
 .local/
 deploy/backups/
+deploy/npm-export*.json

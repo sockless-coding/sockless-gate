@@ -108,6 +108,8 @@ public sealed partial class RoutingState
         return violations;
     }
 
+    public static bool IsValidPath(string path) => PathPattern().IsMatch(path);
+
     private void CheckProtection(ProxyHost host, Guid policyId, Action<string> add)
     {
         if (Policy(policyId) is not { } policy)

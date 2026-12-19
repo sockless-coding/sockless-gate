@@ -51,7 +51,7 @@ Internet -> Traefik (80/443) -> backends
 src/Sockless.Gate/
   Program.cs
   Features/
-    Hosts/            create, update, delete, list and get hosts; path routes; status
+    Hosts/            create, update, delete, list and get hosts; path routes; status; import
     Policies/         access (geo) policies
     Certificates/     upload, replace, delete and list; publishing to Traefik
     TraefikConfig/    GetConfig (polled by Traefik), generation, final check
@@ -219,6 +219,18 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
 - **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
 
+### Import from Nginx Proxy Manager
+
+`deploy/export-npm.sh` saves the answers of Nginx Proxy Manager's API to a file, and an Operator or Admin uploads it under `/hosts/import`.
+
+- **A file, not a connection.** Gate's container is only on internal networks and can't reach the LAN. A one-time import is no reason to change that, and this way Gate never sees the other password.
+- The API gives the same answer with SQLite and MySQL. Tested with version 2.17.1 on SQLite.
+- Nothing is stored between reading the file and choosing. The list goes through the browser, encrypted, without the custom Nginx configuration.
+- Hosts are added switched off and with the WAF on, all or none, through `RoutingChange` with one audit entry (`hosts.imported`).
+- A host or path with an access list is suggested as LAN only, so that it never becomes public unnoticed.
+- The certificate suggestion keeps today's kind of challenge. LAN-only hosts get the DNS challenge.
+- A path is taken over when its prefix is kept or removed. Regular expressions and other rewrites are listed for the user instead.
+
 ### Data model
 
 - **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
@@ -299,6 +311,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **Client IPs:** geo rules and bans are only right if Traefik sees the real client address. Any proxy in front needs trusted-IP settings.
 - **OWASP CRS collections:** `crowdsecurity/appsec-crs` runs out of band but bans an IP after repeated violations. The Strict levels load the rule itself (`crowdsecurity/crs-4.31`) instead. In that version allowed methods are written as `|GET| |POST|`; another format refuses every request.
 - **Private addresses are never banned** by CrowdSec's default whitelist. Test bans with public ones.
+- **Nginx Proxy Manager's host list leaves out the certificate's details**, such as the DNS challenge, even when asked to expand it. The certificate list has them.
 - **Nextcloud AIO** needs Traefik's address in `trusted_proxies`.
 
 ## Open
