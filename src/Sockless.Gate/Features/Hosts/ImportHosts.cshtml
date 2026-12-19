@@ -24,7 +24,7 @@ else
     <form method="post" asp-page-handler="Import" class="form">
         <partial name="/Common/Layout/_Errors.cshtml" />
         <input asp-for="Payload" type="hidden">
-        <p class="callout">Hosts are imported switched off, with the firewall on at the Standard level. Turn each one on when its DNS is about to point here.</p>
+        <p class="callout">Hosts are imported switched off, with the firewall on at the Standard level. Check each one before you turn it on. With the HTTP challenge, wait until port 80 leads here.</p>
         @if (Model.LeftOut.Count > 0)
         {
             <div class="callout warning"><p>Gate has no equivalent for these, so they are not imported:</p><ul>@foreach (var item in Model.LeftOut) { <li>@item</li> }</ul></div>
