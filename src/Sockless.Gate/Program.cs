@@ -14,6 +14,7 @@ using Sockless.Gate.Features.Auth;
 using Sockless.Gate.Features.Certificates;
 using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
+using Sockless.Gate.Integrations.ActiveDirectory;
 using Sockless.Gate.Integrations.CrowdSec;
 using Sockless.Gate.Integrations.Traefik;
 
@@ -21,7 +22,8 @@ var builder = WebApplication.CreateBuilder(args);
 var services = builder.Services;
 
 services.AddOptions<GateOptions>().BindConfiguration("Gate").ValidateDataAnnotations()
-    .Validate(gate => gate.Oidc.IsValid, "Gate__Oidc needs an https Authority, a ClientId, and at least one of AdminGroup, OperatorGroup and ViewerGroup.").ValidateOnStart();
+    .Validate(gate => gate.Oidc.IsValid, "Gate__Oidc needs an https Authority, a ClientId, and at least one of AdminGroup, OperatorGroup and ViewerGroup.")
+    .Validate(gate => gate.ActiveDirectory.IsValid, "Gate__ActiveDirectory needs a Domain, Servers, and at least one of AdminGroup, OperatorGroup and ViewerGroup.").ValidateOnStart();
 services.AddDbContext<GateDbContext>((provider, db) =>
     db.UseNpgsql(provider.GetRequiredService<IConfiguration>().GetConnectionString("Gate")));
 services.AddSingleton<DatabaseStartup>().AddHostedService(provider => provider.GetRequiredService<DatabaseStartup>());
@@ -33,9 +35,11 @@ services.AddDataProtection().SetApplicationName("sockless-gate");
 services.AddOptions<KeyManagementOptions>().Configure<IOptions<GateOptions>, ILoggerFactory>((keys, gate, logs) =>
     keys.XmlRepository = new FileSystemXmlRepository(Directory.CreateDirectory(gate.Value.KeysPath), logs));
 
-// Sign-in: local accounts, and optionally an OpenID Connect provider. Authorization below only looks at the role claim.
+// Sign-in: local accounts, and optionally an OpenID Connect provider and Active Directory. Authorization below only looks at the role claim.
 services.AddAuthentication(IdentityConstants.ApplicationScheme).AddIdentityCookies();
 services.AddOidc(builder.Configuration);
+services.AddSingleton<IActiveDirectory, ActiveDirectoryClient>();
+services.AddScoped<ExternalAccounts>();
 services.AddIdentityCore<GateUser>(identity =>
     {
         identity.Password.RequiredLength = 12;
@@ -58,10 +62,15 @@ services.ConfigureApplicationCookie(cookie =>
     cookie.ExpireTimeSpan = TimeSpan.FromHours(12);
     cookie.LoginPath = "/sign-in";
     cookie.AccessDeniedPath = "/access-denied";
+    cookie.Events.OnSigningIn = context =>
+    {
+        ExternalSession.Limit(context);
+        return Task.CompletedTask;
+    };
     var checkStamp = cookie.Events.OnValidatePrincipal;
     cookie.Events.OnValidatePrincipal = async context =>
     {
-        if (!await OidcSetup.HasEndedAsync(context))
+        if (!await ExternalSession.HasEndedAsync(context))
             await checkStamp(context);
     };
 });

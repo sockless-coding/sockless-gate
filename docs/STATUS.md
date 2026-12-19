@@ -10,7 +10,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Certificates: ACME through Traefik, and uploaded PFX or PEM files
 - Firewall level per host (Standard, Strict, Strict for Nextcloud), exceptions for single rules, and what to do while CrowdSec is down
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
-- Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider, audit log
+- Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md))
@@ -27,14 +27,13 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 5. An authenticator app on a real phone
 6. The import with the real Nginx Proxy Manager. It was tested with a fresh 2.17.1 on SQLite and made-up hosts, not with MySQL or an older version
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
+8. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
 
 The plan is one unimportant host next to Nginx Proxy Manager first, then Nextcloud, then the rest of the roughly 11 hosts.
 
 ## Next
 
-In this order, unless the trial brings up something more urgent:
-
-1. **Sign-in through Active Directory directly (LDAP).** Nice to have, and only if OpenID Connect doesn't cover it.
+Nothing is planned until the trial with a real installation, which decides what comes next.
 
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 

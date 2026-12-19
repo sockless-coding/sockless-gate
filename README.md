@@ -77,6 +77,24 @@ The provider decides the role, each time someone signs in. Sessions last at most
 
 This gives Gate's container outgoing network access, which it doesn't have otherwise.
 
+## Sign-in with Active Directory
+
+Optional. Users type their domain name and password on the normal sign-in page. Local accounts keep working next to it.
+
+1. In the domain, make a group for each role you want, such as `gate-admins`, and add users or other groups to it. Gate needs no account of its own.
+2. In `.env`, uncomment `COMPOSE_FILE` and the `AD_` lines and fill them in. `AD_SERVERS` takes the domain controllers' names exactly as in their certificates. Set `AD_SHORT_NAME` if the name before the backslash (`CORP\anna`) isn't the first part of `AD_DOMAIN`.
+3. Put the certificate of the CA that issued the controllers' certificates (PEM) in `secrets/ca/`. Gate only uses encrypted connections (LDAPS, port 636). A controller has a certificate for that when the domain has its own CA, or when you install one.
+4. Run `docker compose up -d`.
+
+To use it together with a provider, set `COMPOSE_FILE=compose.yaml:compose.oidc.yaml:compose.ad.yaml`.
+
+- Accounts are shown as `anna@corp.example.com`. If a local account is also called `anna`, the short name means the local one, and the long name the one in the domain.
+- The domain decides the role, each time someone signs in. Sessions last at most 12 hours. To end access at once, turn the user off under **Users**.
+- Users can turn on two-factor sign-in in Gate, as with a local account.
+- If Gate says that the domain can't be reached, `docker compose logs gate` tells why for each controller. Gate has to find their names through this server's DNS.
+
+This gives Gate's container outgoing network access, which it doesn't have otherwise.
+
 ## Firewall levels
 
 | Level | Stops | Use it for |

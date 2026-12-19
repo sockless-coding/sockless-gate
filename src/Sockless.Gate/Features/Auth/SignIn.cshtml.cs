@@ -11,7 +11,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Auth;
 
 [AllowAnonymous]
-public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db, IOptions<GateOptions> options) : PageModel
+public sealed class SignInModel(SignInManager<GateUser> signIn, ExternalAccounts accounts, GateDbContext db, IOptions<GateOptions> options) : PageModel
 {
     public sealed class SignInInput
     {
@@ -26,12 +26,13 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
 
     public OidcOptions Oidc => options.Value.Oidc;
+    public ActiveDirectoryOptions Domain => options.Value.ActiveDirectory;
 
     public async Task<IActionResult> OnGetAsync(string? problem, CancellationToken ct)
     {
         if (!await db.Users.AnyAsync(ct))
             return Redirect("/setup");
-        if (Oidc.IsOn && SignInExternalModel.Describe(problem, Oidc.Label) is { } message)
+        if (Oidc.IsOn && ExternalAccounts.Describe(problem, Oidc.Label) is { } message)
             ModelState.AddModelError("", message);
         return Page();
     }
@@ -41,29 +42,60 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, GateDbContext db
         if (!ModelState.IsValid)
             return Page();
 
-        var user = await signIn.UserManager.FindByNameAsync(Input.UserName);
-        if (user is null or { IsExternal: true })
+        var user = await signIn.UserManager.FindByNameAsync(Input.UserName.Trim());
+        if (user is { IsExternal: false })
         {
-            // Spend the same time as for a real account, so response times don't reveal which names exist. Accounts without
-            // a password end here too: otherwise anyone could lock them by guessing.
-            signIn.UserManager.PasswordHasher.HashPassword(new GateUser(), Input.Password);
+            // A local account never falls through to the domain, so its password isn't sent there.
+            var result = await signIn.PasswordSignInAsync(user, Input.Password, isPersistent: false, lockoutOnFailure: true);
+            if (result.IsLockedOut)
+                await AuditAsync(user, "auth.locked-out", ct);
+            if (result.Succeeded || result.RequiresTwoFactor)
+                return await ContinueAsync(user, result, ct);
+        }
+        else if (Domain.IsOn && Domain.AccountFrom(Input.UserName) is { Length: > 0 } account)
+        {
+            var (outcome, person) = await accounts.CheckDomainPasswordAsync(account, Input.Password, ct);
+            var problem = outcome == PasswordOutcome.Unreachable ? "unreachable" : null;
+            if (person is not null)
+            {
+                var key = accounts.KeyFor(person);
+                (user, problem) = await accounts.UpdateAsync(SignInSource.ActiveDirectory, Domain.Label, key, accounts.NameFor(person.Account), Domain.RoleFor(person.Groups), ct);
+                if (user is not null)
+                {
+                    var result = await signIn.ExternalLoginSignInAsync(SignInSource.ActiveDirectory, key, isPersistent: false, bypassTwoFactor: false);
+                    if (result.Succeeded || result.RequiresTwoFactor)
+                        return await ContinueAsync(user, result, ct);
+                }
+            }
+
+            if (ExternalAccounts.Describe(problem, Domain.Label) is { } message)
+            {
+                ModelState.AddModelError("", message);
+                return Page();
+            }
         }
         else
         {
-            var result = await signIn.PasswordSignInAsync(user, Input.Password, isPersistent: false, lockoutOnFailure: true);
-            if (result.Succeeded || result.IsLockedOut)
-            {
-                db.Audit.Add(AuditEntry.For(user.UserName!, result.Succeeded ? "auth.signed-in" : "auth.locked-out", user.UserName!, null, null));
-                await db.SaveChangesAsync(ct);
-            }
-
-            if (result.RequiresTwoFactor)
-                return RedirectToPage("/Auth/SignInCode", new { ReturnUrl });
-            if (result.Succeeded)
-                return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
+            // Spend the same time as for a real account, so response times don't reveal which names exist. Accounts of an
+            // OpenID Connect provider end here too: otherwise anyone could lock them by guessing.
+            signIn.UserManager.PasswordHasher.HashPassword(new GateUser(), Input.Password);
         }
 
         ModelState.AddModelError("", "The username or password is wrong, or the account is locked or turned off.");
         return Page();
+    }
+
+    private async Task<IActionResult> ContinueAsync(GateUser user, Microsoft.AspNetCore.Identity.SignInResult result, CancellationToken ct)
+    {
+        if (result.RequiresTwoFactor)
+            return RedirectToPage("/Auth/SignInCode", new { ReturnUrl });
+        await AuditAsync(user, "auth.signed-in", ct);
+        return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
+    }
+
+    private async Task AuditAsync(GateUser user, string action, CancellationToken ct)
+    {
+        db.Audit.Add(AuditEntry.For(user.UserName!, action, user.UserName!, null, null));
+        await db.SaveChangesAsync(ct);
     }
 }

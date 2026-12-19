@@ -1,0 +1,24 @@
+# Adds sign-in with Active Directory accounts. To use it, fill in the AD_ settings in .env and add this line there:
+#
+#   COMPOSE_FILE=compose.yaml:compose.ad.yaml
+#
+# Every docker compose command, backup.sh and restore.sh then include it. See "Sign-in with Active Directory" in README.md.
+services:
+  gate:
+    environment:
+      Gate__ActiveDirectory__Domain: ${AD_DOMAIN:?}
+      Gate__ActiveDirectory__Servers: ${AD_SERVERS:?}
+      Gate__ActiveDirectory__ShortName: ${AD_SHORT_NAME:-}
+      Gate__ActiveDirectory__Label: ${AD_LABEL:-Active Directory}
+      Gate__ActiveDirectory__AdminGroup: ${AD_ADMIN_GROUP:-}
+      Gate__ActiveDirectory__OperatorGroup: ${AD_OPERATOR_GROUP:-}
+      Gate__ActiveDirectory__ViewerGroup: ${AD_VIEWER_GROUP:-}
+      # The second directory is for the certificate of the company CA that issued the domain controllers' certificates.
+      SSL_CERT_DIR: /etc/ssl/certs:/extra-ca
+    volumes:
+      - ./secrets/ca:/extra-ca:ro
+    networks: [outbound]
+
+networks:
+  # Gate has to ask a domain controller for each sign-in. Nothing else is on this network, and Gate publishes no ports.
+  outbound: {}

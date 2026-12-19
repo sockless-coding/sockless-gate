@@ -9,7 +9,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Auth;
 
 [Authorize(Capabilities.View)]
-public sealed class ChangePasswordModel(UserManager<GateUser> users, SignInManager<GateUser> signIn, GateDbContext db) : PageModel
+public sealed class ChangePasswordModel(UserManager<GateUser> users, SignInManager<GateUser> signIn, ExternalAccounts accounts, GateDbContext db) : PageModel
 {
     public sealed class PasswordInput
     {
@@ -23,14 +23,23 @@ public sealed class ChangePasswordModel(UserManager<GateUser> users, SignInManag
     [BindProperty] public PasswordInput Input { get; set; } = new();
 
     public bool IsExternal { get; private set; }
+    public bool IsFromDomain { get; private set; }
 
-    public async Task OnGetAsync() => IsExternal = await users.GetUserAsync(User) is { IsExternal: true };
+    public async Task<IActionResult> OnGetAsync()
+    {
+        if (await users.GetUserAsync(User) is not { } user)
+            return Challenge();
+        IsExternal = user.IsExternal;
+        IsFromDomain = await accounts.IsFromDomainAsync(user);
+        return Page();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
         IsExternal = user.IsExternal;
+        IsFromDomain = await accounts.IsFromDomainAsync(user);
         if (!ModelState.IsValid || IsExternal)
             return Page();
 

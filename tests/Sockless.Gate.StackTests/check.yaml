@@ -1,4 +1,4 @@
-# Added to deploy/compose.yaml and deploy/compose.oidc.yaml for the checks. Paths are relative to the copy of deploy/.
+# Added to the compose files in deploy/ for the checks. Paths are relative to the copy of deploy/.
 x-visitor: &visitor
   image: curlimages/curl:latest
   entrypoint: ["sleep", "86400"]
@@ -45,6 +45,14 @@ services:
       - ./keycloak/realm.json:/opt/keycloak/data/import/realm.json:ro
     ports: ["127.0.0.1:${KEYCLOAK_PORT}:8443"]
     networks: { outbound: { aliases: [login.example.com] } }
+
+  # A domain controller. Its certificate is only valid for the second name, so Gate must not use the first.
+  domain:
+    image: sockless-gate-domain:check
+    hostname: dc1
+    command: ["correct horse battery"]
+    volumes: ["./domain:/domain:ro"]
+    networks: { outbound: { aliases: [dc0.corp.example.com, dc1.corp.example.com] } }
 
   # Visitors from outside, with addresses that really belong to these countries. Traefik sees them as they are, so
   # nothing has to trust a header for this.

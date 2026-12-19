@@ -15,7 +15,7 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
 {
     public sealed class UserInput
     {
-        [Required(ErrorMessage = "Enter a username."), StringLength(64)]
+        [Required(ErrorMessage = "Enter a username."), StringLength(128)]
         public string UserName { get; set; } = "";
         [EnumDataType(typeof(Role))]
         public Role Role { get; set; }
@@ -49,8 +49,10 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
         HasTwoFactor = Id is not null && await db.Users.AnyAsync(u => u.Id == Id && u.TwoFactorEnabled, ct);
         if (Id is not null && await db.Users.AsNoTracking().FirstOrDefaultAsync(u => u.Id == Id, ct) is { IsExternal: true } external)
         {
-            // The provider decides the role, and a password would be a way in that it doesn't know about.
+            // Name and role come from elsewhere, and a password would be a way in that nobody there knows about.
             IsExternal = true;
+            Input.UserName = external.UserName!;
+            ModelState.Remove("Input.UserName");
             Input.Role = external.Role;
             Input.Password = null;
         }
@@ -81,7 +83,7 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
             if (user.IsExternal)
                 Input.Role = user.Role; // it may have changed at a sign-in just now
 
-            // Only local Admins count: they can still sign in while the OpenID Connect provider is down.
+            // Only local Admins count: they can still sign in while everything else is down.
             var staysAdmin = Input is { Role: Role.Admin, Enabled: true };
             if (!staysAdmin && !user.IsExternal && !await db.Users.AnyAsync(u => u.Id != Id && u.Role == Role.Admin && u.Enabled && u.PasswordHash != null, ct))
             {

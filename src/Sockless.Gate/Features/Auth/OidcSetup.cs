@@ -1,6 +1,4 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Authentication;
-using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authentication.OpenIdConnect;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.IdentityModel.Protocols.OpenIdConnect;
@@ -11,19 +9,13 @@ namespace Sockless.Gate.Features.Auth;
 /// <summary>Connects the OpenID Connect provider, when one is configured. What its answer means is decided in SignInExternal.</summary>
 public static class OidcSetup
 {
-    public const string Scheme = "oidc";
-
-    /// <summary>The role is only checked when signing in, so these sessions end even while they are being used.</summary>
-    public static readonly TimeSpan MaxSession = TimeSpan.FromHours(12);
-    private const string EndsAt = "gate.ends-at";
-
     public static void AddOidc(this IServiceCollection services, IConfiguration configuration)
     {
         var settings = configuration.GetSection("Gate:Oidc").Get<OidcOptions>() ?? new();
         if (!settings.IsOn || !settings.IsValid) // an invalid one stops the app with a message, see Program
             return;
 
-        services.AddAuthentication().AddOpenIdConnect(Scheme, oidc =>
+        services.AddAuthentication().AddOpenIdConnect(SignInSource.Oidc, oidc =>
         {
             oidc.SignInScheme = IdentityConstants.ExternalScheme;
             oidc.Authority = settings.Authority;
@@ -56,22 +48,5 @@ public static class OidcSetup
                 return Task.CompletedTask;
             };
         });
-    }
-
-    public static AuthenticationProperties LimitedSession(DateTimeOffset now) =>
-        new() { Items = { [EndsAt] = (now + MaxSession).ToString("O", CultureInfo.InvariantCulture) } };
-
-    /// <summary>
-    /// Needed besides the cookie's own expiry, because that moves forward on every request: the security stamp check
-    /// renews the cookie each time.
-    /// </summary>
-    public static async Task<bool> HasEndedAsync(CookieValidatePrincipalContext context)
-    {
-        if (!context.Properties.Items.TryGetValue(EndsAt, out var text) ||
-            context.HttpContext.RequestServices.GetRequiredService<TimeProvider>().GetUtcNow() < DateTimeOffset.Parse(text!, CultureInfo.InvariantCulture))
-            return false;
-        context.RejectPrincipal();
-        await context.HttpContext.SignOutAsync(IdentityConstants.ApplicationScheme);
-        return true;
     }
 }
