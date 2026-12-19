@@ -200,4 +200,46 @@ public sealed class SignInChecks(Stack stack)
         Assert.Equal(user == "nobody" ? "/sign-in" : "/overview", back.Url.AbsolutePath);
         Assert.Equal(allowed, (await browser.GateAsync(path)).Url.AbsolutePath == path);
     }
+
+    /// <summary>The controller can take a minute to start, and is asked again until it answers.</summary>
+    private async Task<(Browser Browser, Page Page)> DomainSignInAsync(string name, string password = Stack.Password)
+    {
+        var browser = stack.Browser();
+        Page? page = null;
+        await Stack.EventuallyAsync("the domain answers", async () => !(page = await Stack.SignInAsync(browser, name, password)).Text.Contains("can't be reached"), TimeSpan.FromMinutes(3));
+        return (browser, page!);
+    }
+
+    [Theory]
+    [InlineData("adam", "/users", true)] // in the group through another group
+    [InlineData("CORP\\olga", "/hosts/new", true)]
+    [InlineData("olga@corp.example.com", "/users", false)]
+    public async Task Groups_in_the_domain_decide_what_is_allowed(string user, string path, bool allowed)
+    {
+        var (browser, page) = await DomainSignInAsync(user);
+        Assert.True(page.Url.AbsolutePath == "/overview", page.Alert);
+        Assert.Equal(allowed, (await browser.GateAsync(path)).Url.AbsolutePath == path);
+    }
+
+    [Theory]
+    [InlineData("nora", Stack.Password, "don't have access")]
+    [InlineData("dora", Stack.Password, "is wrong")] // turned off in the domain
+    [InlineData("olga", "not her password", "is wrong")]
+    [InlineData("nobody", Stack.Password, "is wrong")]
+    public async Task The_domain_refuses_everyone_else(string user, string password, string message)
+    {
+        var (browser, page) = await DomainSignInAsync(user, password);
+        Assert.Contains(message, page.Alert);
+        Assert.Equal("/sign-in", (await browser.GateAsync("/hosts")).Url.AbsolutePath);
+    }
+
+    [Fact]
+    public async Task A_domain_controller_with_the_wrong_certificate_is_not_used()
+    {
+        await DomainSignInAsync("adam");
+        var log = await stack.ComposeAsync("logs", "--no-log-prefix", "gate");
+        Assert.Matches("The domain controller dc0.corp.example.com could not be used: .*(certificate|RemoteCertificate)", log);
+        Assert.DoesNotContain("The domain controller dc1.corp.example.com could not be used: The remote certificate", log);
+        Assert.DoesNotContain(Stack.Password, log);
+    }
 }

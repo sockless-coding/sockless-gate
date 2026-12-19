@@ -6,7 +6,7 @@
     <h1>Sign in</h1>
     <partial name="/Common/Layout/_Errors.cshtml" />
     <input type="hidden" asp-for="ReturnUrl">
-    <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="username" autocapitalize="off" autofocus><field-error for="Input.UserName" /></div>
+    <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="username" autocapitalize="off" autofocus>@if (Model.Domain.IsOn) { <p class="hint">Your @Model.Domain.Label account, or a local one.</p> }<field-error for="Input.UserName" /></div>
     <div class="field"><label asp-for="Input.Password">Password</label><input asp-for="Input.Password" type="password" autocomplete="current-password"><field-error for="Input.Password" /></div>
     <button class="btn primary" type="submit">Sign in</button>
     @if (Model.Oidc.IsOn)

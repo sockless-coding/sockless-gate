@@ -7,10 +7,10 @@
 <form method="post" class="form">
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">
-        <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="off" autocapitalize="off"><field-error for="Input.UserName" /></div>
+        <div class="field"><label asp-for="Input.UserName">Username</label><input asp-for="Input.UserName" type="text" autocomplete="off" autocapitalize="off" readonly="@Model.IsExternal"><field-error for="Input.UserName" /></div>
         @if (Model.IsExternal)
         {
-            <p class="callout">Signs in through the OpenID Connect provider, which decides the role at every sign-in. It is now @Model.Input.Role.</p>
+            <p class="callout">This account comes from your organisation's provider or domain. Its groups there decide the role at every sign-in. It is now @Model.Input.Role.</p>
         }
         else
         {

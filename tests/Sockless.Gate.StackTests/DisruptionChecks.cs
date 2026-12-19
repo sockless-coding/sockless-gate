@@ -67,6 +67,21 @@ public sealed class DisruptionChecks(Stack stack)
     }
 
     [Fact]
+    public async Task Local_accounts_work_while_the_domain_and_the_provider_are_down()
+    {
+        await stack.ComposeAsync("stop", "-t", "5", "domain", "keycloak");
+        try
+        {
+            Assert.Contains("can't be reached", (await Stack.SignInAsync(stack.Browser(), "adam")).Alert);
+            await stack.AdminAsync();
+        }
+        finally
+        {
+            await stack.ComposeAsync("start", "domain", "keycloak");
+        }
+    }
+
+    [Fact]
     public async Task Blocked_requests_are_counted_across_a_rotation_of_the_log()
     {
         var admin = await stack.AdminAsync();

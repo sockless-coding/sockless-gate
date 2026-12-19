@@ -29,14 +29,14 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 - One folder per feature under `Features/`, one sub-folder or file per use case. Each slice holds its own endpoint, request/response types, validation, handler and authorization.
 - Slices don't call each other. Share through the domain model, the database or an explicit event.
 - Don't add horizontal layers (`Services/`, `Repositories/`, `Managers/`). Move code to `Common/` only when several slices really need it.
-- Traefik and CrowdSec clients live in `Integrations/`.
+- Traefik, CrowdSec and Active Directory clients live in `Integrations/`.
 - Each slice has tests, including one for a user without the required role.
 
 ## Stack
 
 - Razor Pages, rooted at `Features/`. Plain server-rendered forms; no client-side framework and no inline script or style (the CSP blocks them).
 - PostgreSQL through EF Core. Migrations are checked in.
-- ASP.NET Core Identity for local accounts, and optionally an OpenID Connect provider. Keep sign-in separate from authorization so AD can be added later.
+- ASP.NET Core Identity for local accounts, and optionally an OpenID Connect provider and Active Directory. Keep sign-in separate from authorization: the rest only looks at the role.
 - Everything ships as containers through `deploy/compose.yaml`. The app must run as a non-root user and must not need the Docker socket.
 
 ## How changes to routing work

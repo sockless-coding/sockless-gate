@@ -14,7 +14,7 @@ Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes
 - The controller is a custom application that controls both Traefik and the WAF.
 - Stack: C# on .NET 11 with ASP.NET Core, structured as vertical slices.
 - Authentication is required, with role-based authorization.
-- Local accounts come first, with OpenID Connect as an option next to them. Active Directory is nice to have, later.
+- Local accounts come first, with OpenID Connect and Active Directory as options next to them.
 - Everything is deployed as a Docker stack.
 - Traffic and block statistics are collected and shown in an easy overview.
 - The UI follows a separate design document in its own repository (reference in `CLAUDE.md`).
@@ -61,7 +61,7 @@ src/Sockless.Gate/
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
     Decisions/        list and lift bans
-  Integrations/       Traefik API client, CrowdSec LAPI client
+  Integrations/       Traefik API client, CrowdSec LAPI client, Active Directory client
   Domain/             entities and rules shared by slices
   Common/             database, options, sign-in, layout, RoutingChange
 tests/Sockless.Gate.Tests/        the app alone, with a throwaway database
@@ -94,6 +94,19 @@ Optional, through `deploy/compose.oidc.yaml`. Tested with Keycloak 26.8.3; other
 - These accounts have no password. Password sign-in treats them as unknown, so they can't be locked by guessing. Two-factor sign-in is left to the provider.
 - Authorization code flow with PKCE. The sign-in page uses a link, because the content security policy stops a form from leading to another site.
 - Signing out of Gate doesn't sign the user out of the provider.
+
+### Sign-in with Active Directory
+
+Optional, through `deploy/compose.ad.yaml`. Accounts, roles, sessions and the network follow the same rules as with OpenID Connect (`Features/Auth/ExternalAccounts`). Tested with a Samba domain controller.
+
+- **How.** Gate signs in to a domain controller as the user and reads that user's groups. It needs no account in the domain, so there is no password to keep. The domain works out nested groups (`tokenGroups`).
+- **Encrypted only.** LDAPS with a checked certificate; there is no setting for anything less. StartTLS is not supported.
+- **The password has to belong to the account that was found.** `name@domain` can also be another user's principal name, so Gate signs in a second time as exactly that object.
+- An empty password is refused before it is sent: LDAP would take it as an anonymous sign-in and accept it.
+- **Names** include the domain (`anna@corp.example.com`). A short name that a local account has means the local one, and its password is never sent to the domain.
+- **Recognised** by the object's GUID, so a new person with an old name doesn't get the old account.
+- **Wrong passwords** count in the domain, and for known accounts here as well. After five, Gate stops asking the domain for 15 minutes. Only one controller is asked when it refuses, or each would count.
+- **Two-factor sign-in** is Gate's own, because the domain has none for this.
 
 ### Deployment
 

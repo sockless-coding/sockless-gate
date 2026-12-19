@@ -52,12 +52,62 @@ public sealed class GateOptions
     public List<string> TrustedProxies { get; set; } = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];
 
     public OidcOptions Oidc { get; set; } = new();
+    public ActiveDirectoryOptions ActiveDirectory { get; set; } = new();
 
     public RoutingLimits Limits => new(CertResolvers, ReservedHostnames, ReservedBackends);
 }
 
+/// <summary>Which groups elsewhere give which role here.</summary>
+public abstract class RoleGroups
+{
+    public string AdminGroup { get; set; } = "";
+    public string OperatorGroup { get; set; } = "";
+    public string ViewerGroup { get; set; } = "";
+
+    public string[] Groups => [.. ((string[])[AdminGroup, OperatorGroup, ViewerGroup]).Where(g => g != "").Distinct()];
+
+    /// <summary>The highest role any of the groups gives, or null for no access.</summary>
+    public Role? RoleFor(IReadOnlyCollection<string> groups)
+    {
+        bool Has(string group) => group != "" && groups.Contains(group, StringComparer.Ordinal);
+        return Has(AdminGroup) ? Role.Admin : Has(OperatorGroup) ? Role.Operator : Has(ViewerGroup) ? Role.Viewer : null;
+    }
+}
+
+/// <summary>Sign-in with an Active Directory account, on the same page as local accounts. Off without a domain.</summary>
+public sealed class ActiveDirectoryOptions : RoleGroups
+{
+    /// <summary>The DNS name of the domain, such as corp.example.com.</summary>
+    public string Domain { get; set; } = "";
+
+    /// <summary>The short name people put before a backslash. Normally the first part of the domain.</summary>
+    public string ShortName { get => field == "" ? Domain.Split('.')[0] : field; set; } = "";
+
+    /// <summary>Names of domain controllers as in their certificates, separated by spaces. The next one is used when one is down.</summary>
+    public string Servers { get; set; } = "";
+    public string Label { get; set; } = "Active Directory";
+
+    public bool IsOn => Domain != "";
+    public bool IsValid => !IsOn || (Uri.CheckHostName(Domain) == UriHostNameType.Dns && Groups.Length > 0 && Controllers is { Length: > 0 } all && all.All(c => c.Port is > 0 and < 65536));
+
+    public (string Server, int Port)[] Controllers => [.. Servers.Split([' ', ','], StringSplitOptions.RemoveEmptyEntries)
+        .Select(s => s.Split(':') is [var host, var port] ? (host, int.TryParse(port, out var number) ? number : 0) : (s, 636))];
+
+    /// <summary>Accepts name, name@domain and DOMAIN\name. Returns the bare name, or null when it names another domain.</summary>
+    public string? AccountFrom(string text)
+    {
+        text = text.Trim();
+        if (text.Split('\\') is [var before, var account])
+            return Same(before, ShortName) || Same(before, Domain) ? account : null;
+        var at = text.LastIndexOf('@');
+        return at < 0 ? text : Same(text[(at + 1)..], Domain) ? text[..at] : null;
+    }
+
+    private static bool Same(string a, string b) => string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+}
+
 /// <summary>Sign-in through an OpenID Connect provider, next to local accounts. Off without an authority.</summary>
-public sealed class OidcOptions
+public sealed class OidcOptions : RoleGroups
 {
     public string Authority { get; set; } = "";
     public string ClientId { get; set; } = "";
@@ -68,21 +118,11 @@ public sealed class OidcOptions
     public string Scopes { get; set; } = "openid profile";
     public string NameClaim { get; set; } = "preferred_username";
 
-    /// <summary>The claim that lists groups or roles. Its values are compared with the three below.</summary>
+    /// <summary>The claim that lists groups or roles. Its values are compared with the three groups.</summary>
     public string RoleClaim { get; set; } = "groups";
-    public string AdminGroup { get; set; } = "";
-    public string OperatorGroup { get; set; } = "";
-    public string ViewerGroup { get; set; } = "";
 
     public bool IsOn => Authority != "";
 
     public bool IsValid => !IsOn || (Uri.TryCreate(Authority, UriKind.Absolute, out var uri) && (uri.Scheme == Uri.UriSchemeHttps || uri.IsLoopback)
-        && ClientId != "" && NameClaim != "" && RoleClaim != "" && $"{AdminGroup}{OperatorGroup}{ViewerGroup}" != "");
-
-    /// <summary>The highest role any of the groups gives, or null for no access.</summary>
-    public Role? RoleFor(IReadOnlyCollection<string> groups)
-    {
-        bool Has(string group) => group != "" && groups.Contains(group, StringComparer.Ordinal);
-        return Has(AdminGroup) ? Role.Admin : Has(OperatorGroup) ? Role.Operator : Has(ViewerGroup) ? Role.Viewer : null;
-    }
+        && ClientId != "" && NameClaim != "" && RoleClaim != "" && Groups.Length > 0);
 }

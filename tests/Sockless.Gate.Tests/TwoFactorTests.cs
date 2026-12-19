@@ -24,7 +24,7 @@ public sealed partial class TwoFactorTests(PostgresFixture postgres) : IAsyncDis
     }
 
     /// <summary>What an authenticator app does (RFC 6238), written here so that the app isn't checked against itself.</summary>
-    private static string Code(string key)
+    internal static string Code(string key)
     {
         const string alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZ234567";
         var bits = string.Concat(key.Select(c => Convert.ToString(alphabet.IndexOf(c), 2).PadLeft(5, '0')));
@@ -42,9 +42,9 @@ public sealed partial class TwoFactorTests(PostgresFixture postgres) : IAsyncDis
     private static Dictionary<string, string> Password(string password = GateApp.Password) => new() { ["password"] = password };
 
     /// <summary>Turns it on like a user would, and returns the key and the recovery codes.</summary>
-    private static async Task<(string Key, string[] Codes)> TurnOnAsync(HttpClient browser)
+    internal static async Task<(string Key, string[] Codes)> TurnOnAsync(HttpClient browser, string password = GateApp.Password)
     {
-        Assert.Equal(HttpStatusCode.Redirect, (await browser.SubmitAsync(Page, Password(), "?handler=Start")).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await browser.SubmitAsync(Page, Password(password), "?handler=Start")).StatusCode);
         var key = KeyPattern().Match(await browser.GetStringAsync(Page, Ct)).Groups[1].Value.Replace(" ", "");
         var html = await (await browser.SubmitAsync(Page, new() { ["code"] = Code(key) }, "?handler=Confirm")).TextAsync();
         string[] codes = [.. CodePattern().Matches(html).Select(m => m.Groups[1].Value)];

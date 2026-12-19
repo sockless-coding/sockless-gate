@@ -1,6 +1,6 @@
 # Checks of the whole stack
 
-These start the real installation from `deploy/` in Docker, with CrowdSec, a test certificate authority and Keycloak, and use it like a browser and like visitors from outside. They find what `dotnet test` in the root folder can't: mistakes in the files in `deploy/`, and surprises in Traefik, CrowdSec and their plugins.
+These start the real installation from `deploy/` in Docker, with CrowdSec, a test certificate authority, Keycloak and a Samba domain controller, and use it like a browser and like visitors from outside. They find what `dotnet test` in the root folder can't: mistakes in the files in `deploy/`, and surprises in Traefik, CrowdSec and their plugins.
 
 ```
 dotnet test --project tests/Sockless.Gate.StackTests

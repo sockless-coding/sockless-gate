@@ -33,7 +33,8 @@ public sealed class Stack : IAsyncLifetime
         {
             // CrowdSec and Keycloak need the longest to start, so they do that while the image is built.
             var build = RunAsync("docker", ["build", "-q", "-t", "sockless-gate:check", "-f", Path.Combine(Root, "deploy", "Dockerfile"), Root], TimeSpan.FromMinutes(10));
-            await Task.WhenAll(build, ComposeAsync("up", "-d", "--quiet-pull", "crowdsec", "keycloak", "db", "pebble", "whoami", "swede", "american", "attacker"));
+            var domain = RunAsync("docker", ["build", "-q", "-t", "sockless-gate-domain:check", "-f", Path.Combine(SourceDirectory(), "domain.Dockerfile"), SourceDirectory()], TimeSpan.FromMinutes(5));
+            await Task.WhenAll(build, domain, ComposeAsync("up", "-d", "--quiet-pull", "crowdsec", "keycloak", "db", "pebble", "whoami", "swede", "american", "attacker"));
             await ComposeAsync("up", "-d", "--quiet-pull");
             await EventuallyAsync("Gate answers", async () => await Browser().StatusAsync($"https://{GateHost}/setup") == 200, TimeSpan.FromMinutes(3));
 
@@ -63,10 +64,13 @@ public sealed class Stack : IAsyncLifetime
 
     public Browser Browser() => new(_http, _https, _keycloak);
 
+    public static Task<Page> SignInAsync(Browser browser, string name, string password = Password) =>
+        browser.SubmitAsync($"https://{GateHost}/sign-in", "Sign in", new() { ["Input.UserName"] = name, ["Input.Password"] = password });
+
     public async Task<Browser> AdminAsync()
     {
         var browser = Browser();
-        var page = await browser.SubmitAsync($"https://{GateHost}/sign-in", "Sign in", new() { ["Input.UserName"] = "admin", ["Input.Password"] = Password });
+        var page = await SignInAsync(browser, "admin");
         Assert.Equal("/overview", page.Url.AbsolutePath);
         return browser;
     }
@@ -141,11 +145,11 @@ public sealed class Stack : IAsyncLifetime
         var middlewares = await ReadAsync("traefik/dynamic/middlewares.yml");
         Write("traefik/dynamic/middlewares.yml", Change(middlewares, "\"10.0.0.0/8\"]", "\"10.0.0.0/8\", \"172.16.0.0/12\"]"));
 
-        PrepareKeycloak();
+        PrepareSignIn();
         Write("secrets/bouncer_key", "check-bouncer-key");
         Write(".env", $"""
             COMPOSE_PROJECT_NAME=sockless-gate-check
-            COMPOSE_FILE=compose.yaml:compose.oidc.yaml:check.yaml
+            COMPOSE_FILE=compose.yaml:compose.oidc.yaml:compose.ad.yaml:check.yaml
             GATE_HOSTNAME={GateHost}
             HTTP_PORT=127.0.0.1:{_http}
             HTTPS_PORT=127.0.0.1:{_https}
@@ -161,11 +165,16 @@ public sealed class Stack : IAsyncLifetime
             OIDC_LABEL=Example login
             OIDC_ADMIN_GROUP=gate-admins
             OIDC_OPERATOR_GROUP=gate-operators
+            AD_DOMAIN=corp.example.com
+            AD_SERVERS=dc0.corp.example.com dc1.corp.example.com
+            AD_LABEL=Example domain
+            AD_ADMIN_GROUP=gate-admins
+            AD_OPERATOR_GROUP=gate-operators
 
             """);
     }
 
-    private static void PrepareKeycloak()
+    private static void PrepareSignIn()
     {
         using var caKey = RSA.Create(2048);
         using var ca = TestCertificates.Authority("Check company CA", caKey);
@@ -173,6 +182,11 @@ public sealed class Stack : IAsyncLifetime
         Write("secrets/ca/company-ca.crt", ca.ExportCertificatePem());
         Write("keycloak/server.crt", certificate);
         Write("keycloak/server.key", key);
+
+        (certificate, key) = TestCertificates.Issue(ca, "dc1.corp.example.com");
+        Write("domain/ca.crt", ca.ExportCertificatePem());
+        Write("domain/server.crt", certificate);
+        Write("domain/server.key", key);
 
         object User(string name, params string[] groups) => new
         {

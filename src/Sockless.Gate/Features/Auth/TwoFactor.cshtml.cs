@@ -13,7 +13,7 @@ namespace Sockless.Gate.Features.Auth;
 /// so someone at an unlocked computer can't do it.
 /// </summary>
 [Authorize(Capabilities.View)]
-public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<GateUser> signIn, GateDbContext db) : PageModel
+public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<GateUser> signIn, ExternalAccounts accounts, GateDbContext db) : PageModel
 {
     private const string Issuer = "Sockless Gate";
     private const int CodeCount = 10;
@@ -29,12 +29,15 @@ public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<Ga
     /// <summary>Shown once, right after they are made. Only hashes are stored.</summary>
     public IReadOnlyList<string> NewCodes { get; private set; } = [];
 
-    public async Task<IActionResult> OnGetAsync() => await users.GetUserAsync(User) switch
+    public async Task<IActionResult> OnGetAsync()
     {
-        null => Challenge(),
-        { IsExternal: true } => Redirect("/account/password"), // says where it is managed instead
-        var user => await ShowAsync(user),
-    };
+        if (await users.GetUserAsync(User) is not { } user)
+            return Challenge();
+        return await IsManagedElsewhereAsync(user) ? Redirect("/account/password") : await ShowAsync(user);
+    }
+
+    /// <summary>An OpenID Connect provider has its own second step. Active Directory has none, so there it is done here.</summary>
+    private async Task<bool> IsManagedElsewhereAsync(GateUser user) => user.IsExternal && !await accounts.IsFromDomainAsync(user);
 
     public async Task<IActionResult> OnPostStartAsync(string? password, CancellationToken ct) => await WithPasswordAsync(password, async user =>
     {
@@ -81,17 +84,20 @@ public sealed class TwoFactorModel(UserManager<GateUser> users, SignInManager<Ga
     {
         if (await users.GetUserAsync(User) is not { } user)
             return Challenge();
-        if (user.IsExternal)
+        if (await IsManagedElsewhereAsync(user))
             return Redirect("/account/password");
 
         // Counts like a failed sign-in, so this page can't be used to guess the password.
-        var check = await signIn.CheckPasswordSignInAsync(user, password ?? "", lockoutOnFailure: true);
-        if (check.Succeeded)
+        var outcome = await accounts.CheckPasswordAsync(user, password ?? "", ct);
+        if (outcome == PasswordOutcome.Accepted)
             return await action(user);
 
-        if (check.IsLockedOut)
-            await AuditAsync(user, "auth.locked-out", ct);
-        ModelState.AddModelError("", check.IsLockedOut ? "Too many wrong passwords. Try again in 15 minutes." : "The password is wrong.");
+        ModelState.AddModelError("", outcome switch
+        {
+            PasswordOutcome.LockedOut => "Too many wrong passwords. Try again in 15 minutes.",
+            PasswordOutcome.Unreachable => "Your password can't be checked, because the domain can't be reached right now.",
+            _ => "The password is wrong.",
+        });
         return await ShowAsync(user);
     }
 
