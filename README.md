@@ -22,8 +22,10 @@ You need Docker with Compose, and a DNS name for the admin page that resolves to
 5. Start it:
 
    ```
-   docker compose up -d --build
+   docker compose up -d
    ```
+
+   This downloads the newest release. To run your own build of the code, add `--build`.
 
 6. Open `https://<GATE_HOSTNAME>`, enter the setup code from `.env` and create the first administrator.
 
@@ -127,6 +129,22 @@ Both scripts are in `deploy/` and need only Docker and a shell.
 - **A restore** works on this server or a new one. On a new one, get the same or a newer version from Git first; you don't need to fill in `.env`. It replaces everything, including users and passwords, and saves what was there as `before-restore-...`. Sites are down for about a minute.
 - **Not included:** the access log, CrowdSec's current bans, and the country database, which is downloaded again.
 
+## Update
+
+Releases are numbered by year, month and revision, such as `2026.12.1`. In `deploy/`:
+
+```
+./backup.sh
+git fetch --tags
+git checkout 2026.12.1
+docker compose pull
+docker compose up -d
+```
+
+- **The checkout** brings the matching Traefik and CrowdSec files. Git keeps your own edits, and stops if a release changed the same file.
+- **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
+- **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
+
 ## Operate
 
 - **After editing** `crowdsec/`, run `docker compose restart crowdsec`.
@@ -148,6 +166,10 @@ Both scripts are in `deploy/` and need only Docker and a shell.
 `run.bat` starts the complete stack on a Windows PC with Docker Desktop, with a test site and a test certificate authority. See [dev/README.md](dev/README.md).
 
 `dotnet build` and `dotnet test` need the .NET 11 SDK and Docker. After changing anything in `deploy/`, also run the [checks of the whole stack](tests/Sockless.Gate.StackTests/README.md). The design is in [docs/DESIGN.md](docs/DESIGN.md), and where the project stands in [docs/STATUS.md](docs/STATUS.md).
+
+### Make a release
+
+On GitHub, choose **Actions**, **Release**, then **Run workflow** on `main`. It runs all tests, publishes `ghcr.io/sockless-coding/sockless-gate` and adds a tag and a release with the list of commits. It picks the version itself: the revision starts at 1 every month.
 
 ## Licence
 

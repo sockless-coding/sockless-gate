@@ -5,7 +5,9 @@ COPY Directory.Build.props global.json ./
 COPY src/Sockless.Gate/Sockless.Gate.csproj src/Sockless.Gate/
 RUN dotnet restore src/Sockless.Gate
 COPY src/ src/
-RUN dotnet publish src/Sockless.Gate -c Release --no-restore -o /app
+# Set by the release workflow.
+ARG VERSION=0.0.0-dev
+RUN dotnet publish src/Sockless.Gate -c Release --no-restore -o /app -p:Version=$VERSION
 
 FROM mcr.microsoft.com/dotnet/aspnet:11.0
 WORKDIR /app
