@@ -14,6 +14,9 @@ public sealed class AccessPolicy
     public required AccessKind Kind { get; set; }
     public List<string> Countries { get; set; } = [];
 
+    /// <summary>Let in whatever their country, see <see cref="AddressRange"/>. Only for geo policies.</summary>
+    public List<string> AllowedRanges { get; set; } = [];
+
     public bool IsGeo => Kind is AccessKind.AllowCountries or AccessKind.BlockCountries;
 
     /// <summary>The two built-in policies can be assigned but not changed or removed.</summary>
@@ -23,11 +26,18 @@ public sealed class AccessPolicy
     {
         AccessKind.Public => "Anyone, from any country",
         AccessKind.LanOnly => "Local network only",
-        AccessKind.AllowCountries => $"Only from {string.Join(", ", Countries)}",
-        _ => $"Everywhere except {string.Join(", ", Countries)}",
+        AccessKind.AllowCountries => $"Only from {string.Join(", ", Countries)}{Extra}",
+        _ => $"Everywhere except {string.Join(", ", Countries)}{Extra}",
     };
 
-    public object Snapshot() => new { Name, Kind = Kind.ToString(), Countries };
+    private string Extra => AllowedRanges.Count switch
+    {
+        0 => "",
+        1 => ", plus 1 address range",
+        var count => $", plus {count} address ranges",
+    };
+
+    public object Snapshot() => new { Name, Kind = Kind.ToString(), Countries, AllowedRanges };
 }
 
 public static class CountryCodes

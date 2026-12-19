@@ -103,6 +103,10 @@ public sealed partial class RoutingState
                 violations.Add(new(null, nameof(policy.Countries), $"Policy '{policy.Name}' needs at least one country."));
             foreach (var code in policy.Countries.Where(c => !CountryCodes.IsKnown(c)))
                 violations.Add(new(null, nameof(policy.Countries), $"'{code}' is not a two-letter country code."));
+            foreach (var problem in policy.AllowedRanges.Select(AddressRange.Problem).OfType<string>())
+                violations.Add(new(null, nameof(policy.AllowedRanges), problem));
+            if (policy.AllowedRanges.Count > AddressRange.MaxPerPolicy)
+                violations.Add(new(null, nameof(policy.AllowedRanges), $"A policy can have at most {AddressRange.MaxPerPolicy} address ranges."));
         }
 
         return violations;

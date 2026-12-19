@@ -24,7 +24,12 @@ public class RoutingTests
 
     private static RoutingState State(params ProxyHost[] hosts) => new() { Hosts = [.. hosts], Policies = [Public, Lan, Nordic, Blocked] };
 
-    private static string[] Problems(ProxyHost host) => [.. State(host).Validate(Limits).Select(v => v.Message)];
+    private static string[] Problems(ProxyHost host, params AccessPolicy[] more)
+    {
+        var state = State(host);
+        state.Policies.AddRange(more);
+        return [.. state.Validate(Limits).Select(v => v.Message)];
+    }
 
     [Fact]
     public void Generates_the_documented_structure()
@@ -111,6 +116,52 @@ public class RoutingTests
         Assert.True(geo.DefaultAllow);
         Assert.Equal(["KP"], geo.BlockedCountries!);
         Assert.Null(geo.AllowedCountries);
+    }
+
+    [Fact]
+    public void Allowed_ranges_are_passed_on_and_get_a_middleware_of_their_own()
+    {
+        var office = new AccessPolicy { Name = "Office", Kind = AccessKind.AllowCountries, Countries = ["DK", "SE"], AllowedRanges = ["203.0.113.0/24"] };
+        var second = new ProxyHost { Name = "b", Hostnames = ["b.example.com"], BackendUrl = "http://192.0.2.1", AccessPolicyId = office.Id, AcmeResolver = "le" };
+        var state = State(Host(policy: Nordic), second);
+        state.Policies.Add(office);
+        var document = TraefikConfigGenerator.Generate(state);
+
+        // Sharing one with Nordic would let the office into hosts that don't allow it.
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+        Assert.Null(document.Http.Middlewares["geo-allow-dk-se"].Plugin!.Geoblock.AllowedIpBlocks);
+        var own = Assert.Single(document.Http.Middlewares, m => m.Key.StartsWith("geo-allow-dk-se-"));
+        Assert.Contains("\"allowedIPBlocks\":[\"203.0.113.0/24\"]", JsonSerializer.Serialize(own.Value, GetConfig.Json));
+        Assert.Contains(own.Key, document.Http.Routers!.Values.Single(r => r.Rule.Contains("b.example.com")).Middlewares);
+    }
+
+    [Fact]
+    public void Typed_addresses_become_ranges() =>
+        Assert.Equal(["198.51.100.7/32", "2001:db8::/32", "203.0.112.0/23", "nonsense"],
+            AddressRange.Parse("203.0.113.9/23, 198.51.100.7\r\n2001:DB8::1/32 198.51.100.7/32;nonsense"));
+
+    [Theory]
+    [InlineData("203.0.113.0/24", null)]
+    [InlineData("2001:db8::/32", null)]
+    [InlineData("office", "not an IP address")]
+    [InlineData("203.0.113.0/33", "not an IP address")]
+    [InlineData("203.0.113.0/", "not an IP address")]
+    [InlineData("203.0.113", "not an IP address")]
+    [InlineData("0203.0.113.1", "not an IP address")]
+    [InlineData("::ffff:203.0.113.1", "not an IP address")]
+    [InlineData("0.0.0.0/0", "too many")]
+    [InlineData("::/0", "too many")]
+    [InlineData("192.168.0.0/16", "local network")]
+    [InlineData("172.20.0.0/16", "local network")]
+    [InlineData("fd00::/8", "local network")]
+    public void Allowed_ranges_are_checked(string typed, string? problem)
+    {
+        var policy = new AccessPolicy { Name = "Office", Kind = AccessKind.AllowCountries, Countries = ["SE"], AllowedRanges = AddressRange.Parse(typed) };
+        var problems = Problems(Host(), policy);
+        if (problem is null)
+            Assert.Empty(problems);
+        else
+            Assert.Contains(problem, Assert.Single(problems));
     }
 
     [Fact]

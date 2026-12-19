@@ -20,6 +20,8 @@ public sealed class EditPolicyModel(GateDbContext db, RoutingChange routing) : P
 
         [Required(ErrorMessage = "Enter at least one country.")]
         public string Countries { get; set; } = "";
+
+        public string? AllowedRanges { get; set; }
     }
 
     [BindProperty(SupportsGet = true)] public Guid? Id { get; set; }
@@ -31,7 +33,7 @@ public sealed class EditPolicyModel(GateDbContext db, RoutingChange routing) : P
             return Page();
         if (await db.AccessPolicies.AsNoTracking().FirstOrDefaultAsync(p => p.Id == Id, ct) is not { BuiltIn: false } policy)
             return NotFound();
-        Input = new() { Name = policy.Name, Kind = policy.Kind, Countries = string.Join(", ", policy.Countries) };
+        Input = new() { Name = policy.Name, Kind = policy.Kind, Countries = string.Join(", ", policy.Countries), AllowedRanges = string.Join("\n", policy.AllowedRanges) };
         return Page();
     }
 
@@ -63,6 +65,7 @@ public sealed class EditPolicyModel(GateDbContext db, RoutingChange routing) : P
             policy.Name = name;
             policy.Kind = Input.Kind;
             policy.Countries = CountryCodes.Parse(Input.Countries);
+            policy.AllowedRanges = AddressRange.Parse(Input.AllowedRanges);
             return new(before is null ? "policy.created" : "policy.updated", name, before, policy.Snapshot());
         }, ct));
     }

@@ -1,3 +1,5 @@
+using System.Text.Json.Serialization;
+
 namespace Sockless.Gate.Features.TraefikConfig;
 
 // The part of Traefik's dynamic configuration that Gate generates (Traefik v3.7). Null members are left out, because
@@ -27,4 +29,5 @@ public sealed record StripPrefix(string[] Prefixes);
 public sealed record PluginSection(GeoBlock Geoblock);
 public sealed record GeoBlock(
     string Mode, string CountryHeader, string LogStatusDetailHeader, string[] IpHeaders, bool AllowPrivate, bool BanIfError,
-    bool DefaultAllow, string[]? AllowedCountries, string[]? BlockedCountries);
+    bool DefaultAllow, string[]? AllowedCountries, string[]? BlockedCountries,
+    [property: JsonPropertyName("allowedIPBlocks")] string[]? AllowedIpBlocks);

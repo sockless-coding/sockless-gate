@@ -68,8 +68,8 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(p => p.Kind).HasConversion<string>();
             e.HasIndex(p => p.Name).IsUnique();
             e.HasData(
-                new { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public, Countries = new List<string>() },
-                new { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly, Countries = new List<string>() });
+                new { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public, Countries = new List<string>(), AllowedRanges = new List<string>() },
+                new { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly, Countries = new List<string>(), AllowedRanges = new List<string>() });
         });
         builder.Entity<Certificate>(e =>
         {
