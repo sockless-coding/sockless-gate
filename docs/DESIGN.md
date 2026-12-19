@@ -258,6 +258,46 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - The certificate suggestion keeps today's kind of challenge. LAN-only hosts get the DNS challenge.
 - A path is taken over when its prefix is kept or removed. Regular expressions and other rewrites are listed for the user instead.
 
+### Managing Traefik and CrowdSec from the UI
+
+Not built. Decided: as much as possible is set in the UI, including DNS tokens. The rest of this section is a proposal.
+
+| Phase | In the UI | How |
+|---|---|---|
+| 1 | Let's Encrypt and other ACME resolvers: email, CA address, challenge, DNS provider and its tokens. Restarting Traefik | Files and a script in Traefik's container |
+| 2 | Banning an address or range by hand, with a duration and reason | CrowdSec's API, with the login Gate has |
+| 3 | Custom firewall rules. Reloading CrowdSec | Files and a script in CrowdSec's container |
+| 4 | Versions, updates and container status | Sockless Port |
+
+**How settings reach the containers**
+
+- Gate writes to one volume per container (`traefik-settings`, `crowdsec-settings`), as it does for certificates. The container mounts it read-only and reports back through a second one that Gate can only read.
+- A script in each container, like `rotate.sh`, watches for a new version. It knows a fixed list of actions (apply, restart) and never runs text from a file as a command.
+- Gate has form fields, not a YAML editor. Entry points, plugins, the config key and the admin route stay in hand-written files, so a mistake in the UI can't remove the UI.
+- Admin only, through a new capability, with an audit entry that never contains a token.
+
+**ACME resolvers**
+
+- They become rows in the database and replace `Gate__CertResolvers` and the `certificatesResolvers` part of `traefik.yml`. The existing ones are taken over once, with the same names and storage files, so no certificate is requested again.
+- A resolver that a host uses can't be deleted.
+- Tokens are encrypted with Data Protection and never shown again. They reach Traefik through its volume only, readable by root there. This replaces the earlier rule that DNS tokens stay out of Gate: someone who takes over Gate can then also change DNS. Use a token limited to the needed zone where the provider has those.
+- DNS providers come from a fixed list with the fields each one needs, checked against the pinned Traefik version. Loopia first.
+
+**Restart and rollback.** Traefik reads resolvers only at startup, so applying them interrupts every host briefly, Gate's own pages included. The page says so and asks first.
+
+- Traefik 3.7.23 stops only on broken YAML. It starts with an unknown field, an unknown DNS provider, missing tokens, a missing challenge, or a storage file it can't open (tested). "It started" therefore proves little.
+- So Gate checks the fields before writing. The script goes back to the last working version when Traefik doesn't answer in time, also after a restart of the container.
+- Whether the tokens work only shows when a certificate is requested. Traefik's errors about certificates are shown next to the resolver, with tokens removed.
+
+**Custom firewall rules.** `crowdsec -t` refuses broken YAML, unknown zones and match types, bad expressions and missing rules (tested with 1.8.3). The script runs it on a copy first and reloads only when it passes. Still to test: whether a reload interrupts inspection, because hosts set to block would then refuse visitors.
+
+**Docker access.** Gate doesn't get the Docker socket, not even as an option: it is root on the host, and Gate is reached through the same Traefik that faces the internet. Phases 1 to 3 don't need it. [Sockless Port](https://github.com/sockless-coding/sockless-port) already has that access and does updates, so Gate asks Port for the rest. Port has no API for this yet and would need:
+
+- Tokens that belong to one stack, with a short list of actions: status, update, restart
+- Audit entries for what Gate asked for
+
+Port stays optional, with its address and token set in the UI. Gate's container is on internal networks only, so reaching Port takes an extra compose file, as with OpenID Connect. Until then a link to the stack in Port is enough.
+
 ### Data model
 
 - **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
@@ -348,5 +388,5 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 ## Open
 
 - Plain Docker Compose or Swarm (`docker stack deploy`)? The file above assumes Compose
-- Whether custom WAF rules, beyond exceptions, are wanted in the UI. CrowdSec reads rules from files and needs a reload, so that needs a safe way to write and reload without full Docker socket access
+- The proposal under "Managing Traefik and CrowdSec from the UI": the order of the phases, and Docker access through Sockless Port only
 - Which of the hosts can be LAN/VPN only

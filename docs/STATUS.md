@@ -38,6 +38,8 @@ The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manage
 
 The trial in [TRIAL.md](TRIAL.md). Nothing else is planned until then, because it decides what comes next.
 
+Proposed, not built: managing Traefik, CrowdSec and the Let's Encrypt settings from the UI. The design and its four phases are in [DESIGN.md](DESIGN.md).
+
 Open questions are at the end of [DESIGN.md](DESIGN.md).
 
 ## Things that are easy to get wrong
