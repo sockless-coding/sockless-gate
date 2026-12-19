@@ -15,6 +15,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Backup and restore scripts
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md)). Gate's own pages use .NET's development certificate there, because browsers don't cache styles and fonts behind a certificate warning
+- Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
 
 ## Not proven yet
@@ -28,7 +29,8 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 5. An authenticator app on a real phone
 6. The import with the real Nginx Proxy Manager. It was tested with a fresh 2.17.1 on SQLite and made-up hosts, not with MySQL or an older version
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
-8. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
+8. The release workflow, which can only run once it is on `main`. The checks of the whole stack have never run on Linux
+9. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 

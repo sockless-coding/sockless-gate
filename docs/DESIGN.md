@@ -119,6 +119,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 - The app only answers to its own hostname (`AllowedHosts`), so a generated route can never expose it. Its own containers are also refused as backends.
 - The app retries while the database starts. Until it has read valid config, the config endpoint returns an error, never an empty result.
 - Traefik's static file isn't templated, so the config key is written in `traefik.yml` itself. Commit `traefik.example.yml`; keep the real file, `.env` and `secrets/` out of Git.
+- Releases are made by hand with `.github/workflows/release.yml` and numbered year.month.revision. The image is for x64 only.
 - `backup.sh` and `restore.sh` save and put back the database, `gate-keys`, `acme` and the settings. The `certificates` volume is left out, because Gate writes it again from the database. `gate-keys` and the database belong together: without the keys, uploaded private keys and two-factor sign-ins are lost.
 - Restore loads the database under another name and swaps it only when that worked. It also sets the database password and CrowdSec's bouncer key again, because existing volumes keep the old ones.
 
