@@ -102,7 +102,7 @@ public static partial class BrowserExtensions
 {
     /// <summary>Loads a page and submits a form to it, with the antiforgery token a browser would send.</summary>
     public static async Task<HttpResponseMessage> SubmitAsync(
-        this HttpClient browser, string url, Dictionary<string, string> fields, string query = "", (string Name, byte[] Content)[]? files = null)
+        this HttpClient browser, string url, Dictionary<string, string> fields, string query = "", (string Name, byte[] Content)[]? files = null, string fileField = "Input.Files")
     {
         var ct = TestContext.Current.CancellationToken;
         var html = await browser.GetStringAsync(url, ct);
@@ -114,7 +114,7 @@ public static partial class BrowserExtensions
         foreach (var (name, value) in fields)
             form.Add(new StringContent(value), name);
         foreach (var (name, content) in files)
-            form.Add(new ByteArrayContent(content), "Input.Files", name);
+            form.Add(new ByteArrayContent(content), fileField, name);
         return await browser.PostAsync(url + query, form, ct);
     }
 

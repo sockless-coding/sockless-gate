@@ -95,6 +95,7 @@ th.number { text-align: right; }
 .success { --tone: var(--sl-success); } .warning { --tone: var(--sl-warning); } .danger { --tone: var(--sl-danger); } .info { --tone: var(--sl-info); }
 .callout { --tone: var(--sl-info); padding: 0.75rem var(--sl-space-md); background: color-mix(in srgb, var(--tone) 5%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent); border-radius: var(--sl-radius-md); }
 .callout.success { --tone: var(--sl-success); } .callout.warning { --tone: var(--sl-warning); } .callout.danger { --tone: var(--sl-danger); }
+.notes { margin-bottom: 0; padding-left: 1.25rem; color: var(--sl-text-secondary); }
 .callout ul { margin: 0; padding-left: 1.25rem; }
 
 /* Buttons */

@@ -1,0 +1,82 @@
+@page "/hosts/import"
+@model ImportHostsModel
+@using Sockless.Gate.Features.Hosts
+@{ ViewData["Title"] = "Import hosts"; ViewData["Section"] = "Hosts"; }
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / Import</p>
+<div class="page-header"><div><h1>Import hosts</h1><p>Take over proxy hosts from Nginx Proxy Manager. Nothing changes there.</p></div></div>
+@if (Model.Found.Count == 0)
+{
+    <form method="post" enctype="multipart/form-data" asp-page-handler="Read" class="form">
+        <partial name="/Common/Layout/_Errors.cshtml" />
+        <section class="card">
+            <div class="field">
+                <label asp-for="Export">Exported file</label>
+                <input asp-for="Export" type="file" accept=".json">
+                <p class="hint">Run <span class="mono">sh export-npm.sh</span> in Gate's deploy folder to make it. You can choose what to import in the next step.</p>
+                <field-error for="Export" />
+            </div>
+        </section>
+        <div class="actions"><button class="btn primary" type="submit">Read file</button><a class="btn" href="/hosts">Cancel</a></div>
+    </form>
+}
+else
+{
+    <form method="post" asp-page-handler="Import" class="form">
+        <partial name="/Common/Layout/_Errors.cshtml" />
+        <input asp-for="Payload" type="hidden">
+        <p class="callout">Hosts are imported switched off, with the firewall on at the Standard level. Turn each one on when its DNS is about to point here.</p>
+        @if (Model.LeftOut.Count > 0)
+        {
+            <div class="callout warning"><p>Gate has no equivalent for these, so they are not imported:</p><ul>@foreach (var item in Model.LeftOut) { <li>@item</li> }</ul></div>
+        }
+        @for (var i = 0; i < Model.Found.Count; i++)
+        {
+            var host = Model.Found[i];
+            var name = host.Input.Hostnames.Split('\n')[0];
+            <section class="card" aria-label="@name">
+                @if (Model.Problems[i].Count > 0)
+                {
+                    <div class="card-header"><h2>@name</h2><span class="badge warning">Can't be imported</span><input asp-for="Rows[i].AccessPolicyId" type="hidden"></div>
+                    <ul class="notes">@foreach (var problem in Model.Problems[i]) { <li>@problem</li> }</ul>
+                }
+                else
+                {
+                    <div class="check">
+                        <input asp-for="Rows[i].Import" type="checkbox">
+                        <label asp-for="Rows[i].Import"><strong>@name</strong></label>
+                        <field-error for="Rows[i].Import" />
+                    </div>
+                }
+                <dl>
+                    @if (host.Input.Hostnames.Contains('\n')) { <dt>Aliases</dt><dd class="mono">@string.Join(", ", host.Input.Hostnames.Split('\n').Skip(1))</dd> }
+                    <dt>Backend</dt><dd class="mono">@host.Input.BackendUrl</dd>
+                    @foreach (var route in host.Routes)
+                    {
+                        <dt>Path @route.PathPrefix</dt><dd><span class="mono">@route.BackendUrl</span>@(route.StripPrefix ? ", without the path" : "")@(route.LanOnly ? ", LAN only" : "")</dd>
+                    }
+                </dl>
+                @if (Model.Problems[i].Count == 0)
+                {
+                    <div class="columns">
+                        <div class="field">
+                            <label asp-for="Rows[i].AccessPolicyId">Who can reach it</label>
+                            <select asp-for="Rows[i].AccessPolicyId">
+                                @foreach (var policy in Model.Policies) { <option value="@policy.Id">@policy.Name: @policy.Summary</option> }
+                            </select>
+                        </div>
+                        <div class="field">
+                            <label asp-for="Rows[i].Certificate">Certificate</label>
+                            <select asp-for="Rows[i].Certificate" asp-items="Model.CertificateChoices"><option value="">Choose…</option></select>
+                            <field-error for="Rows[i].Certificate" />
+                        </div>
+                    </div>
+                }
+                @if (host.Notes.Count > 0)
+                {
+                    <ul class="notes">@foreach (var note in host.Notes) { <li>@note</li> }</ul>
+                }
+            </section>
+        }
+        <div class="actions"><button class="btn primary" type="submit">Import hosts</button><a class="btn" href="/hosts">Cancel</a></div>
+    </form>
+}

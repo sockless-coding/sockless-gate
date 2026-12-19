@@ -97,10 +97,9 @@ public sealed class HostInput
     }
 }
 
-public abstract class HostFormPage(GateDbContext db, GateOptions options) : PageModel
+/// <summary>What a host can be set to, for pages that let the user choose.</summary>
+public abstract class HostChoicesPage(GateDbContext db, GateOptions options) : PageModel
 {
-    [BindProperty] public HostInput Input { get; set; } = new();
-
     public List<AccessPolicy> Policies { get; private set; } = [];
     public OutageAction DefaultOutage { get; private set; }
     public List<SelectListItem> CertificateChoices { get; } = [];
@@ -123,4 +122,9 @@ public abstract class HostFormPage(GateDbContext db, GateOptions options) : Page
         foreach (var c in await db.Certificates.AsNoTracking().OrderBy(c => c.Name).Select(c => new { c.Id, c.Name, c.DnsNames, c.NotAfter }).ToListAsync(ct))
             CertificateChoices.Add(new($"{c.Name} ({string.Join(", ", c.DnsNames.Take(3))}; expires {c.NotAfter:yyyy-MM-dd})", $"uploaded:{c.Id}") { Group = uploaded });
     }
+}
+
+public abstract class HostFormPage(GateDbContext db, GateOptions options) : HostChoicesPage(db, options)
+{
+    [BindProperty] public HostInput Input { get; set; } = new();
 }

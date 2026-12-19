@@ -4,7 +4,7 @@
 @{ ViewData["Title"] = "Hosts"; ViewData["Section"] = "Hosts"; var manage = User.Can(Capabilities.ManageHosts); }
 <div class="page-header">
     <div><h1>Hosts</h1><p>Sites served by Traefik, and how each one is protected.</p></div>
-    @if (manage) { <a class="btn" href="/hosts/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add host</a> }
+    @if (manage) { <div class="actions"><a class="btn" href="/hosts/import">Import</a><a class="btn" href="/hosts/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add host</a></div> }
 </div>
 @if (!Model.TraefikReachable)
 {
