@@ -1,0 +1,47 @@
+@page "/firewall-rules"
+@model ListFirewallRulesModel
+@using Sockless.Gate.Features.FirewallRules
+@{ ViewData["Title"] = "Firewall rules"; ViewData["Section"] = "Firewall rules"; }
+<div class="page-header">
+    <div><h1>Firewall rules</h1><p>Your own rules, on top of the ones each firewall level has. They work on hosts with the firewall on.</p></div>
+    <a class="btn" href="/firewall-rules/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add rule</a>
+</div>
+@if (!Model.IsAvailable)
+{
+    <p class="callout warning">CrowdSec can't receive rules yet. Update compose.yaml and the deploy folder to the version of this release, then start the stack again.</p>
+}
+else if (Model.CrowdSec is { } status && status.Refused != "" && status.Refused == Model.Wanted)
+{
+    <div class="callout danger" role="alert"><p>CrowdSec refused the latest change, so the rules from before it are in use. Correct or turn off the rule you changed last.</p><pre>@status.Message</pre></div>
+}
+else if (Model.Rules.Count > 0 && (Model.CrowdSec is null || Model.CrowdSec.Busy || Model.CrowdSec.Running != Model.Wanted))
+{
+    <p class="callout">CrowdSec hasn't loaded the latest change yet. That takes up to half a minute; reload this page to see the result.</p>
+}
+@if (Model.Rules.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-exclamation"/></svg>
+        <p>No rules of your own</p><p>Add one to refuse requests that your sites never need, such as an old admin page.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Rule</th><th>Refuses requests where</th><th>On</th><th>State</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var rule in Model.Rules)
+            {
+                <tr>
+                    <td>@rule.Name</td>
+                    <td>@foreach (var condition in rule.Conditions) { <div>@ListFirewallRulesModel.Describe(condition)</div> }</td>
+                    <td>@Model.HostsOf(rule)</td>
+                    <td><span class="badge @(rule.Enabled ? "success" : "")">@(rule.Enabled ? "On" : "Off")</span></td>
+                    <td class="row-actions"><a class="btn" href="/firewall-rules/@rule.Id" aria-label="Edit @rule.Name">Edit</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}

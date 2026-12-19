@@ -15,6 +15,7 @@ public static class Capabilities
     public const string ManageFirewallRules = "manage-firewall-rules";
     public const string ManageCertificates = "manage-certificates";
     public const string ManageSettings = "manage-settings";
+    public const string ManageServices = "manage-services";
     public const string ManageUsers = "manage-users";
     public const string ReadAudit = "read-audit";
 
@@ -28,6 +29,7 @@ public static class Capabilities
         [ManageFirewallRules] = [Role.Admin],
         [ManageCertificates] = [Role.Admin],
         [ManageSettings] = [Role.Admin],
+        [ManageServices] = [Role.Admin],
         [ManageUsers] = [Role.Admin],
         [ReadAudit] = [Role.Admin],
     };

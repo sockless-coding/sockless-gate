@@ -99,9 +99,17 @@ GATE_SETUP_CODE=$(New-Secret)
     $traefik = Read-Text 'deploy\traefik\traefik.example.yml'
     $traefik = Edit-Text $traefik '<TRAEFIK_CONFIG_KEY from .env>' (Get-Setting 'TRAEFIK_CONFIG_KEY')
     $traefik = Edit-Text $traefik '    asDefault: true' "    asDefault: true`n    forwardedHeaders: { insecure: true }"
-    $authority = "`n      caServer: https://pebble:14000/dir`n      caCertificates: [/pebble-root.pem]"
-    $traefik = Edit-Text $traefik '      dnsChallenge: { provider: loopia }' "      tlsChallenge: {}$authority"
-    $traefik = Edit-Text $traefik "/acme/acme-http.json" "/acme/acme-http.json$authority"
+    # As in an installation from before Gate managed certificate issuers, so there is something to take over.
+    $authority = 'email: you@example.com, caServer: "https://pebble:14000/dir", caCertificates: [/pebble-root.pem]'
+    $traefik = Edit-Text $traefik 'experimental:' (@"
+certificatesResolvers:
+  le:
+    acme: { $authority, storage: /acme/acme.json, tlsChallenge: {} }
+  le-http:
+    acme: { $authority, storage: /acme/acme-http.json, httpChallenge: { entryPoint: web } }
+
+experimental:
+"@)
     Write-Text (Join-Path $local 'traefik.yml') $traefik
 }
 

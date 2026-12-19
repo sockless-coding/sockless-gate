@@ -1,0 +1,100 @@
+@page "/issuers"
+@model ListIssuersModel
+@using Sockless.Gate.Features.Issuers
+@{ ViewData["Title"] = "Certificate issuers"; ViewData["Section"] = "Certificates"; var unfinished = Model.State.Issuers.Count(i => i.InTraefikFile); }
+<p class="breadcrumbs"><a href="/certificates">Certificates</a> / Issuers</p>
+<div class="page-header">
+    <div><h1>Certificate issuers</h1><p>Where Traefik gets automatic certificates. You choose one per host.</p></div>
+    <a class="btn" href="/issuers/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add issuer</a>
+</div>
+@if (!Model.IsAvailable)
+{
+    <p class="callout warning">Traefik can't receive these settings yet. Update compose.yaml and the deploy folder to the version of this release, then start the stack again.</p>
+}
+else if (unfinished > 0)
+{
+    <p class="callout warning">@(unfinished == 1 ? "One issuer isn't" : $"{unfinished} issuers aren't") complete. Until all are, Traefik uses what is in traefik.yml instead of the settings here.</p>
+}
+else if (Model.Traefik is { } status && status.Refused != "" && status.Refused == Model.Wanted)
+{
+    <p class="callout danger" role="alert">Traefik didn't start with the latest settings, so it went back to the ones before. Correct the issuer you changed last, or see <a href="/services">Services</a>.</p>
+}
+else if (Model.Traefik is null || Model.Traefik.Busy || Model.Traefik.Running != Model.Wanted)
+{
+    <p class="callout">Traefik hasn't taken over the latest settings yet. That takes a few seconds; reload this page to see the result.</p>
+}
+@if (Model.State.Issuers.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#lock-closed"/></svg>
+        <p>No issuers yet</p><p>Add Let's Encrypt or your company's CA to get certificates automatically.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Issuer</th><th>Certificates from</th><th>Check</th><th>Used by</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var issuer in Model.State.Issuers)
+            {
+                var hosts = Model.State.Hosts.Where(h => h.CertificateSource == CertificateSource.Acme && h.AcmeResolver == issuer.Name).Select(h => h.Name).ToList();
+                if (issuer.Name == Model.OwnIssuer) { hosts.Insert(0, "Sockless Gate"); }
+                <tr>
+                    <td>@issuer.Label<div class="mono secondary">@issuer.Name</div></td>
+                    @if (issuer.InTraefikFile)
+                    {
+                        <td colspan="2"><span class="badge warning">Not complete</span></td>
+                    }
+                    else
+                    {
+                        <td>@ListIssuersModel.NameOf(issuer.CaServer)</td>
+                        <td>@(issuer.Challenge switch { AcmeChallenge.Dns => $"DNS, through {DnsProviders.NameOf(issuer.DnsProvider)}", AcmeChallenge.Tls => "Port 443", _ => "Port 80" })</td>
+                    }
+                    <td>@(hosts.Count == 0 ? "Not used" : string.Join(", ", hosts))</td>
+                    <td class="row-actions"><a class="btn" href="/issuers/@issuer.Id" aria-label="@(issuer.InTraefikFile ? "Complete" : "Edit") @issuer.Label">@(issuer.InTraefikFile ? "Complete" : "Edit")</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+@if (Model.Problems.Count > 0)
+{
+    <h2>Problems since Traefik started</h2>
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Issuer</th><th>Names</th><th>What Traefik says</th></tr></thead>
+            <tbody>
+            @foreach (var problem in Model.Problems)
+            {
+                <tr>
+                    <td>@(Model.State.Issuers.Find(i => i.Name == problem.Issuer)?.Label ?? problem.Issuer)<div class="mono secondary">@problem.At</div></td>
+                    <td class="mono">@problem.Domains</td>
+                    <td>@problem.Message</td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<h2>DNS providers</h2>
+<p class="secondary">Logins that Traefik uses to prove a domain is yours with a DNS record. LAN-only hosts and wildcards need this.</p>
+<div class="table-card">
+    <table>
+        <thead><tr><th>Provider</th><th>Login</th><th>Used by</th><th class="row-actions">Actions</th></tr></thead>
+        <tbody>
+        @foreach (var provider in DnsProviders.All.OrderBy(p => !Model.State.DnsAccounts.Exists(a => a.Provider == p.Key)))
+        {
+            var account = Model.State.DnsAccounts.Find(a => a.Provider == provider.Key);
+            var users = Model.State.Issuers.Where(i => i.DnsProvider == provider.Key).Select(i => i.Label).ToList();
+            <tr>
+                <td>@provider.Name</td>
+                <td>@if (account is null) { <span class="secondary">None</span> } else { <span class="badge success">Saved</span> <span class="mono">@account.UpdatedAt.UtcDateTime.ToString("yyyy-MM-dd")</span> }</td>
+                <td>@(users.Count == 0 ? "Not used" : string.Join(", ", users))</td>
+                <td class="row-actions"><a class="btn" href="/issuers/dns/@provider.Key" aria-label="@(account is null ? "Add" : "Change") the login for @provider.Name">@(account is null ? "Add login" : "Change")</a></td>
+            </tr>
+        }
+        </tbody>
+    </table>
+</div>

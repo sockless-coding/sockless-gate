@@ -22,6 +22,10 @@
             <a href="/overview" aria-current="@Current("Overview")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-bar"/></svg>Overview</a>
             <a href="/hosts" aria-current="@Current("Hosts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Hosts</a>
             <a href="/policies" aria-current="@Current("Policies")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>Access policies</a>
+            @if (User.Can(Capabilities.ManageFirewallRules))
+            {
+                <a href="/firewall-rules" aria-current="@Current("Firewall rules")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-exclamation"/></svg>Firewall rules</a>
+            }
             @if (User.Can(Capabilities.ManageBans))
             {
                 <a href="/bans" aria-current="@Current("Bans")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#no-symbol"/></svg>Bans</a>
@@ -31,6 +35,10 @@
             {
                 <hr>
                 <a href="/users" aria-current="@Current("Users")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#users"/></svg>Users</a>
+            }
+            @if (User.Can(Capabilities.ManageServices))
+            {
+                <a href="/services" aria-current="@Current("Services")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>Services</a>
             }
             @if (User.Can(Capabilities.ManageSettings))
             {

@@ -7,7 +7,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Hosts;
 
 [Authorize(Capabilities.ManageHosts)]
-public sealed class CreateHostModel(GateDbContext db, RoutingChange routing, IOptions<GateOptions> options) : HostFormPage(db, options.Value)
+public sealed class CreateHostModel(GateDbContext db, RoutingChange routing) : HostFormPage(db)
 {
     public async Task OnGetAsync(CancellationToken ct)
     {

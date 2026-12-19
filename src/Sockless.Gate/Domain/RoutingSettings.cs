@@ -18,5 +18,8 @@ public sealed class RoutingSettings
     public int Id { get; init; } = OnlyId;
     public OutageAction CrowdSecOutage { get; set; } = OutageAction.Block;
 
+    /// <summary>The resolvers in Gate__CertResolvers are taken over once, so that a removed one doesn't come back.</summary>
+    public bool IssuersTakenOver { get; set; }
+
     public object Snapshot() => new { CrowdSecOutage = CrowdSecOutage.ToString() };
 }

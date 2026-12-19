@@ -8,7 +8,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Hosts;
 
 [Authorize(Capabilities.ManageHosts)]
-public sealed class UpdateHostModel(GateDbContext db, RoutingChange routing, IOptions<GateOptions> options) : HostFormPage(db, options.Value)
+public sealed class UpdateHostModel(GateDbContext db, RoutingChange routing) : HostFormPage(db)
 {
     private readonly GateDbContext _db = db;
 

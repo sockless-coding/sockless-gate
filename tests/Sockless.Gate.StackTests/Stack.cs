@@ -22,6 +22,7 @@ public sealed class Stack : IAsyncLifetime
     private const string SetupCode = "check-setup-code-01";
 
     private static readonly string Root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", ".."));
+    public static string PebbleRoot => File.ReadAllText(Path.Combine(Root, "dev", "pebble-root.pem"));
     private static readonly string Folder = Path.Combine(Root, ".local", "stack-checks");
     private readonly int _http = FreePort(), _https = FreePort(), _keycloak = FreePort();
 
@@ -134,11 +135,19 @@ public sealed class Stack : IAsyncLifetime
         File.Copy(Path.Combine(SourceDirectory(), "check.yaml"), Path.Combine(Folder, "check.yaml"));
         File.Copy(Path.Combine(Root, "dev", "pebble-root.pem"), Path.Combine(Folder, "pebble-root.pem"));
 
-        var authority = "\n      caServer: https://pebble:14000/dir\n      caCertificates: [/pebble-root.pem]";
+        // As in an installation from before Gate managed certificate issuers. ServiceChecks takes them over.
+        const string Resolvers = """
+            certificatesResolvers:
+              le:
+                acme: { email: you@example.com, storage: /acme/acme.json, caServer: "https://pebble:14000/dir", caCertificates: [/pebble-root.pem], tlsChallenge: {} }
+              le-http:
+                acme: { email: you@example.com, storage: /acme/acme-http.json, caServer: "https://pebble:14000/dir", caCertificates: [/pebble-root.pem], httpChallenge: { entryPoint: web } }
+
+
+            """;
         var traefik = await ReadAsync("traefik/traefik.example.yml");
         traefik = Change(traefik, "<TRAEFIK_CONFIG_KEY from .env>", ConfigKey);
-        traefik = Change(traefik, "      dnsChallenge: { provider: loopia }", $"      tlsChallenge: {{}}{authority}");
-        traefik = Change(traefik, "/acme/acme-http.json", $"/acme/acme-http.json{authority}");
+        traefik = Change(traefik, "experimental:\n", $"{Resolvers.ReplaceLineEndings("\n")}experimental:\n");
         Write("traefik/traefik.yml", traefik);
 
         // This machine reaches Traefik through a Docker network, which has to count as LAN.

@@ -9,6 +9,7 @@ services:
     restart: "no"
     environment: { INTERVAL: "2" }   # for rotate.sh
     volumes: ["./pebble-root.pem:/pebble-root.pem:ro"]
+    extra_hosts: ["api.loopia.se:127.0.0.1"]   # ServiceChecks uses a made-up login, which must not leave this stack
     networks: [sweden, america]
 
   gate:

@@ -41,8 +41,21 @@ public sealed class GateOptions
     /// <summary>Traefik's JSON access log, the source of all statistics.</summary>
     public string AccessLogPath { get; set; } = "/var/log/traefik/access.log";
 
-    /// <summary>ACME resolvers defined in traefik.yml. Names must match.</summary>
+    /// <summary>ACME resolvers defined in traefik.yml. Only read once, to take them over as certificate issuers.</summary>
     public List<CertResolver> CertResolvers { get; set; } = [];
+
+    /// <summary>The issuer that Gate's own route in gate.yml uses. It can't be deleted.</summary>
+    public string OwnCertResolver { get; set; } = "le";
+
+    /// <summary>Settings for Traefik that it reads at startup, such as certificate issuers. Empty when Traefik can't take them.</summary>
+    public string TraefikSettingsPath { get; set; } = "";
+
+    /// <summary>What the script in Traefik's container reports back.</summary>
+    public string TraefikStatusPath { get; set; } = "";
+
+    /// <summary>The same for CrowdSec, which gets the firewall rules made here.</summary>
+    public string CrowdSecSettingsPath { get; set; } = "";
+    public string CrowdSecStatusPath { get; set; } = "";
 
     /// <summary>Hostnames that can't be assigned to a host, such as the one this UI uses.</summary>
     public List<string> ReservedHostnames { get; set; } = [];
@@ -54,7 +67,15 @@ public sealed class GateOptions
     public OidcOptions Oidc { get; set; } = new();
     public ActiveDirectoryOptions ActiveDirectory { get; set; } = new();
 
-    public RoutingLimits Limits => new(CertResolvers, ReservedHostnames, ReservedBackends);
+    public RoutingLimits Limits => new(ReservedHostnames, ReservedBackends);
+}
+
+/// <summary>A resolver as older installations list it in Gate__CertResolvers.</summary>
+public sealed record CertResolver
+{
+    public string Name { get; set; } = "";
+    public string Label { get; set; } = "";
+    public bool Wildcard { get; set; }
 }
 
 /// <summary>Which groups elsewhere give which role here.</summary>

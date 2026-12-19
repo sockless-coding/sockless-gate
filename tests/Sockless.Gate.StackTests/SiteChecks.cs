@@ -145,6 +145,15 @@ public sealed class BanChecks(Stack stack)
         Assert.Contains("12.0.0.", Assert.Single(bans.All("tbody tr")).TextContent);
         Assert.Contains("was lifted", (await admin.SubmitAsync(bans, "Lift ban")).Text);
         await Stack.EventuallyAsync("the attacker gets in again", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 200, limit);
+
+        // The same by hand, with the address it really has.
+        var address = (await stack.ComposeAsync("exec", "-T", "attacker", "hostname", "-i")).Split(' ', '\n').First(a => a.StartsWith("12.0.0."));
+        var added = await admin.SubmitAsync($"https://{Stack.GateHost}/bans/new", "Ban address", new() { ["Input.Address"] = address, ["Input.Reason"] = "Check by hand" });
+        Assert.Contains("Check by hand", Assert.Single(added.All("tbody tr")).TextContent);
+        await Stack.EventuallyAsync("the address is banned", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 429, limit);
+        Assert.Equal(200, await stack.VisitAsync("american", "https://target.example.com/"));
+        await admin.SubmitAsync(await admin.GateAsync("/bans"), "Lift ban");
+        await Stack.EventuallyAsync("the address gets in again", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 200, limit);
     }
 }
 

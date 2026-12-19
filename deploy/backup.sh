@@ -30,7 +30,7 @@ docker compose exec -T db pg_dump -U gate -d gate --format=custom > "$work/datab
 docker compose --progress quiet run --rm --no-deps -T --entrypoint tar gate -C /keys -cf - . > "$work/gate-keys.tar"
 docker compose --progress quiet run --rm --no-deps -T --entrypoint tar traefik -C /acme -cf - . > "$work/acme.tar"
 
-for path in .env compose.yaml compose.oidc.yaml compose.ad.yaml secrets traefik crowdsec; do
+for path in .env compose.yaml compose.oidc.yaml compose.ad.yaml compose.port.yaml secrets traefik crowdsec; do
   if [ -e "$path" ]; then cp -R "$path" "$work/config/"; fi
 done
 

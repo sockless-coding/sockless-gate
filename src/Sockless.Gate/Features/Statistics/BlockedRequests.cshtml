@@ -51,7 +51,7 @@ else
                             <a class="small" href="/hosts/@row.HostId/exceptions?request=@row.Id">Allow this on @row.Host…</a>
                         } }</td>
                     <td>@StatisticsQuery.CountryName(row.Country)</td>
-                    @if (Model.ShowAddresses) { <td class="mono nowrap">@row.ClientIp</td> }
+                    @if (Model.ShowAddresses) { <td class="nowrap"><span class="mono">@row.ClientIp</span>@if (User.Can(Capabilities.ManageBans) && row.Outcome != Outcome.Banned && row.ClientIp is { Length: > 0 } ip && AddressRange.Parse(ip) is [var range] && AddressRange.BanProblem(range) is null) { <div><a class="small" href="/bans/new?address=@Uri.EscapeDataString(ip)" aria-label="Ban @row.ClientIp">Ban…</a></div> }</td> }
                     <td class="mono">@row.Method @row.Path</td>
                 </tr>
             }

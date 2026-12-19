@@ -1,0 +1,115 @@
+@page "/issuers/{id:guid}"
+@model EditIssuerModel
+@using Sockless.Gate.Features.Issuers
+@{
+    var isNew = Model.Existing is null;
+    var takeOver = Model.Existing?.InTraefikFile == true;
+    ViewData["Title"] = isNew ? "Add issuer" : takeOver ? "Complete issuer" : "Edit issuer";
+    ViewData["Section"] = "Certificates";
+}
+<p class="breadcrumbs"><a href="/certificates">Certificates</a> / <a href="/issuers">Issuers</a> / @(isNew ? "New" : Model.Existing!.Name)</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>@(takeOver ? "If traefik.yml already sets this one up, fill in the same here. Its certificates are kept." : "Let's Encrypt, or another issuer that supports ACME.")</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <h2>Issuer</h2>
+        <div class="field">
+            <label asp-for="Input.Label">Display name</label>
+            <input asp-for="Input.Label" type="text" placeholder="Let's Encrypt">
+            <field-error for="Input.Label" />
+        </div>
+        @if (isNew)
+        {
+            <div class="field">
+                <label asp-for="Input.Name">Short name</label>
+                <input asp-for="Input.Name" type="text" placeholder="le-dns" autocapitalize="off" spellcheck="false">
+                <p class="hint">Traefik's name for it. Lower-case letters, digits and -. It can't be changed later.</p>
+                <field-error for="Input.Name" />
+            </div>
+        }
+        <div class="field">
+            <label asp-for="Input.Authority">Certificates from</label>
+            <select asp-for="Input.Authority">
+                <option value="production">Let's Encrypt</option>
+                <option value="staging">Let's Encrypt, test certificates that browsers warn about</option>
+                <option value="other">Another issuer, at the address below</option>
+            </select>
+            <p class="hint">Let's Encrypt limits how often you can ask. Use test certificates to try out a new DNS login.</p>
+            <field-error for="Input.Authority" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.CaServer">Address of another issuer</label>
+            <input asp-for="Input.CaServer" type="text" placeholder="https://ca.example.com/acme/directory" autocapitalize="off" spellcheck="false">
+            <field-error for="Input.CaServer" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Email">Email address</label>
+            <input asp-for="Input.Email" type="email" placeholder="you@example.com" autocomplete="email">
+            <p class="hint">For the account at the issuer.</p>
+            <field-error for="Input.Email" />
+        </div>
+        @if (takeOver)
+        {
+            <div class="field">
+                <label asp-for="Input.Storage">File with the certificates</label>
+                <input asp-for="Input.Storage" type="text" autocapitalize="off" spellcheck="false">
+                <p class="hint">The name after /acme/ at "storage" in traefik.yml. With another name, Traefik requests every certificate again.</p>
+                <field-error for="Input.Storage" />
+            </div>
+        }
+    </section>
+    <section class="card">
+        <h2>How it checks your domain</h2>
+        <div class="field">
+            <label asp-for="Input.Challenge">Check</label>
+            <select asp-for="Input.Challenge">
+                <option value="Http">Port 80: the hostname must reach this server from the internet</option>
+                <option value="Tls">Port 443: the hostname must reach this server from the internet</option>
+                <option value="Dns">DNS record: also for LAN-only hosts and wildcards</option>
+            </select>
+            <field-error for="Input.Challenge" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.DnsProvider">DNS provider, for the DNS record</label>
+            <select asp-for="Input.DnsProvider">
+                <option value="">None</option>
+                @foreach (var key in Model.DnsLogins) { <option value="@key">@DnsProviders.NameOf(key)</option> }
+            </select>
+            <p class="hint">Only providers with a saved login are listed. <a href="/issuers">Add a login</a> first.</p>
+            <field-error for="Input.DnsProvider" />
+        </div>
+    </section>
+    <section class="card">
+        <h2>For a company CA</h2>
+        <p class="secondary">Leave these empty for Let's Encrypt.</p>
+        <div class="field">
+            <label asp-for="Input.CaCertificates">Root certificate of the issuer's own address (PEM)</label>
+            <textarea asp-for="Input.CaCertificates" class="mono" placeholder="-----BEGIN CERTIFICATE-----" autocapitalize="off" spellcheck="false"></textarea>
+            <p class="hint">Needed when its HTTPS certificate isn't from a public CA.</p>
+            <field-error for="Input.CaCertificates" />
+        </div>
+        <div class="columns">
+            <div class="field">
+                <label asp-for="Input.EabKeyId">Account binding: key ID</label>
+                <input asp-for="Input.EabKeyId" type="text" autocomplete="off" spellcheck="false">
+                <field-error for="Input.EabKeyId" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.EabKey">Account binding: key</label>
+                <input asp-for="Input.EabKey" type="password" autocomplete="off">
+                @if (Model.Existing is { ProtectedEabKey: not "" }) { <p class="hint">Leave empty to keep the saved key.</p> }
+                <field-error for="Input.EabKey" />
+            </div>
+        </div>
+    </section>
+    <p class="callout warning">Traefik restarts to read these settings. Every site, and this page, is unavailable for a few seconds.</p>
+    <div class="actions"><button class="btn primary" type="submit">Save issuer</button><a class="btn" href="/issuers">Cancel</a></div>
+</form>
+@if (!isNew)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete issuer</h2>
+        <p>Only possible when no host uses it. Traefik restarts, so every site is unavailable for a few seconds.</p>
+        <button class="btn danger" type="submit">Delete @Model.Existing!.Label</button>
+    </form>
+}

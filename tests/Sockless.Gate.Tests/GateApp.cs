@@ -35,6 +35,10 @@ public sealed class GateApp(string connectionString, Dictionary<string, string>?
     private readonly string _files = Path.Combine(Path.GetTempPath(), $"gate-tests-{Guid.NewGuid():N}");
 
     public string AccessLogPath => Path.Combine(_files, "access.log");
+    public string TraefikSettingsPath => Directory.CreateDirectory(Path.Combine(_files, "traefik-settings")).FullName;
+    public string TraefikStatusPath => Directory.CreateDirectory(Path.Combine(_files, "traefik-status")).FullName;
+    public string CrowdSecSettingsPath => Directory.CreateDirectory(Path.Combine(_files, "crowdsec-settings")).FullName;
+    public string CrowdSecStatusPath => Directory.CreateDirectory(Path.Combine(_files, "crowdsec-status")).FullName;
     public string CertificatesPath => Path.Combine(_files, "certificates");
 
     protected override void ConfigureWebHost(IWebHostBuilder builder)
@@ -47,6 +51,10 @@ public sealed class GateApp(string connectionString, Dictionary<string, string>?
             ["Gate:SetupCode"] = SetupCode,
             ["Gate:KeysPath"] = Path.Combine(_files, "keys"),
             ["Gate:CertificatesPath"] = CertificatesPath,
+            ["Gate:TraefikSettingsPath"] = TraefikSettingsPath,
+            ["Gate:TraefikStatusPath"] = TraefikStatusPath,
+            ["Gate:CrowdSecSettingsPath"] = CrowdSecSettingsPath,
+            ["Gate:CrowdSecStatusPath"] = CrowdSecStatusPath,
             ["Gate:AccessLogPath"] = AccessLogPath,
             ["Gate:TraefikApiUrl"] = "http://127.0.0.1:9", // nothing listens: Traefik being down must not matter
             ["Gate:TraefikTlsEndpoint"] = "127.0.0.1:9",

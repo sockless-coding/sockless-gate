@@ -1,0 +1,30 @@
+@page "/bans/new"
+@model AddBanModel
+@using Sockless.Gate.Features.Decisions
+@{ ViewData["Title"] = "Ban an address"; ViewData["Section"] = "Bans"; }
+<p class="breadcrumbs"><a href="/bans">Bans</a> / New</p>
+<div class="page-header"><div><h1>Ban an address</h1><p>It is kept out of every site with the firewall on. You can lift the ban at any time.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.Address">Address or range</label>
+            <input asp-for="Input.Address" type="text" placeholder="203.0.113.7" autocapitalize="off" spellcheck="false">
+            <p class="hint">A range such as 203.0.113.0/24 bans everyone in it.</p>
+            <field-error for="Input.Address" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Hours">For</label>
+            <select asp-for="Input.Hours">
+                @foreach (var (hours, label) in AddBanModel.Durations) { <option value="@hours">@label</option> }
+            </select>
+            <field-error for="Input.Hours" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Reason">Reason (optional)</label>
+            <input asp-for="Input.Reason" type="text" placeholder="Keeps guessing passwords">
+            <field-error for="Input.Reason" />
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Ban address</button><a class="btn" href="/bans">Cancel</a></div>
+</form>

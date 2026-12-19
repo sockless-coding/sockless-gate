@@ -1,0 +1,86 @@
+@page "/firewall-rules/{id:guid}"
+@model EditFirewallRuleModel
+@using Sockless.Gate.Features.FirewallRules
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add firewall rule" : "Edit firewall rule"; ViewData["Section"] = "Firewall rules"; }
+<p class="breadcrumbs"><a href="/firewall-rules">Firewall rules</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>It refuses every request that meets all its conditions.</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.Name">Name</label>
+            <input asp-for="Input.Name" type="text" placeholder="Old admin page">
+            <p class="hint">Shown next to the requests it refuses.</p>
+            <field-error for="Input.Name" />
+        </div>
+        <div class="check">
+            <input asp-for="Input.Enabled" type="checkbox">
+            <label asp-for="Input.Enabled">On</label>
+        </div>
+    </section>
+    <section class="card">
+        <h2>Conditions</h2>
+        <p class="secondary">Leave the value empty in rows you don't need. The header name only counts when you look at a header. Capitals don't matter, except in regular expressions; start one with (?i) to ignore them.</p>
+        <field-error for="Input.Conditions" />
+        @for (var i = 0; i < Model.Input.Conditions.Count; i++)
+        {
+            <fieldset>
+                <legend>Condition @(i + 1)</legend>
+                <div class="columns narrow">
+                    <div class="field">
+                        <label asp-for="Input.Conditions[i].Part">Look at</label>
+                        <select asp-for="Input.Conditions[i].Part">
+                            @foreach (var part in Enum.GetValues<RulePart>()) { <option value="@part">@ListFirewallRulesModel.PartLabel(part)</option> }
+                        </select>
+                        <field-error for="Input.Conditions[i].Part" />
+                    </div>
+                    <div class="field">
+                        <label asp-for="Input.Conditions[i].Header">Header name</label>
+                        <input asp-for="Input.Conditions[i].Header" type="text" placeholder="User-Agent" autocapitalize="off" spellcheck="false">
+                    </div>
+                    <div class="field">
+                        <label asp-for="Input.Conditions[i].Match">How</label>
+                        <select asp-for="Input.Conditions[i].Match">
+                            @foreach (var match in Enum.GetValues<RuleMatch>()) { <option value="@match">@ListFirewallRulesModel.MatchLabel(match)</option> }
+                        </select>
+                        <field-error for="Input.Conditions[i].Match" />
+                    </div>
+                    <div class="field">
+                        <label asp-for="Input.Conditions[i].Value">Value</label>
+                        <input asp-for="Input.Conditions[i].Value" type="text" placeholder="@(i == 0 ? "/old-admin" : "")" autocapitalize="off" spellcheck="false">
+                    </div>
+                </div>
+            </fieldset>
+        }
+    </section>
+    <section class="card">
+        <fieldset>
+            <legend>Hosts</legend>
+            <p class="secondary">Choose none to use it on all hosts, also ones you add later.</p>
+            <field-error for="Input.HostIds" />
+            @foreach (var host in Model.Hosts)
+            {
+                <div class="check">
+                    <input type="checkbox" id="host-@host.Id" name="Input.HostIds" value="@host.Id" checked="@Model.Input.HostIds.Contains(host.Id)">
+                    <label for="host-@host.Id">@host.Name</label>
+                    @if (!host.Inspected) { <p class="hint">Its firewall is off, so rules don't work there.</p> }
+                </div>
+            }
+        </fieldset>
+    </section>
+    <div class="callout warning">
+        <ul>
+            <li>A rule that fits too much refuses normal visitors too. Try your sites after saving. This page stays reachable, so you can always turn the rule off again.</li>
+            <li>CrowdSec bans a visitor who meets two different rules within a minute.</li>
+            <li>Loading the change takes the firewall away for about three seconds. Hosts that block while CrowdSec is down refuse visitors for that long.</li>
+        </ul>
+    </div>
+    <div class="actions"><button class="btn primary" type="submit">Save rule</button><a class="btn" href="/firewall-rules">Cancel</a></div>
+</form>
+@if (!isNew)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete rule</h2>
+        <button class="btn danger" type="submit">Delete @Model.Input.Name</button>
+    </form>
+}

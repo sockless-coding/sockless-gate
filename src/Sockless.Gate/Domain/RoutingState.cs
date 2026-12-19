@@ -6,18 +6,8 @@ namespace Sockless.Gate.Domain;
 /// <param name="Field">Name of the form field the problem belongs to, or empty.</param>
 public sealed record RuleViolation(Guid? HostId, string Field, string Message);
 
-public sealed record CertResolver
-{
-    public string Name { get; set; } = "";
-    public string Label { get; set; } = "";
-
-    /// <summary>True when the resolver uses the DNS challenge, the only one that can issue wildcards.</summary>
-    public bool Wildcard { get; set; }
-}
-
 /// <summary>What the deployment allows, as opposed to what users configure.</summary>
-public sealed record RoutingLimits(
-    IReadOnlyList<CertResolver> Resolvers, IReadOnlyList<string> ReservedHostnames, IReadOnlyList<string> ReservedBackends);
+public sealed record RoutingLimits(IReadOnlyList<string> ReservedHostnames, IReadOnlyList<string> ReservedBackends);
 
 /// <summary>Everything that decides the Traefik config. Rules here hold for every change and every poll.</summary>
 public sealed partial class RoutingState
@@ -26,6 +16,9 @@ public sealed partial class RoutingState
     public List<ProxyHost> Hosts { get; init; } = [];
     public List<AccessPolicy> Policies { get; init; } = [];
     public List<Certificate> Certificates { get; init; } = [];
+    public List<CertIssuer> Issuers { get; init; } = [];
+    public List<DnsAccount> DnsAccounts { get; init; } = [];
+    public List<FirewallRule> FirewallRules { get; init; } = [];
 
     public OutageAction CrowdSecOutage(ProxyHost host) => host.CrowdSecOutage ?? Settings.CrowdSecOutage;
 
@@ -64,7 +57,7 @@ public sealed partial class RoutingState
 
             CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
             CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
-            CheckCertificate(host, limits, Add);
+            CheckCertificate(host, Add);
 
             foreach (var route in host.Routes)
             {
@@ -109,7 +102,41 @@ public sealed partial class RoutingState
                 violations.Add(new(null, nameof(policy.AllowedRanges), $"A policy can have at most {AddressRange.MaxPerPolicy} address ranges."));
         }
 
+        foreach (var issuer in Issuers)
+            CheckIssuer(issuer, (field, message) => violations.Add(new(null, field, message)));
+
+        foreach (var (field, message) in FirewallRules.SelectMany(r => r.Problems()))
+            violations.Add(new(null, field, message));
+        if (FirewallRules.Count > FirewallRule.MaxRules)
+            violations.Add(new(null, "", $"There can be at most {FirewallRule.MaxRules} firewall rules."));
+
         return violations;
+    }
+
+    /// <summary>Whether every issuer can be handed to Traefik. Until then, the ones in traefik.yml stay in use.</summary>
+    public bool ManagesIssuers => Issuers.TrueForAll(i => !i.InTraefikFile);
+
+    private void CheckIssuer(CertIssuer issuer, Action<string, string> add)
+    {
+        if (!CertIssuer.IsValidName(issuer.Name))
+            add(nameof(issuer.Name), "Use lower-case letters, digits and '-' for the name, at most 32.");
+        if (Issuers.Exists(i => i != issuer && i.Name == issuer.Name))
+            add(nameof(issuer.Name), $"The name '{issuer.Name}' is used more than once.");
+        if (issuer.InTraefikFile)
+            return;
+
+        if (!CertIssuer.IsValidStorage(issuer.Storage))
+            add(nameof(issuer.Storage), "The file name ends with .json and has only letters, digits, '-' and '_' before that.");
+        else if (Issuers.Exists(i => i != issuer && string.Equals(i.Storage, issuer.Storage, StringComparison.OrdinalIgnoreCase)))
+            add(nameof(issuer.Storage), $"The file '{issuer.Storage}' is used by another issuer. Each needs its own.");
+        if (!System.Net.Mail.MailAddress.TryCreate(issuer.Email, out var mail) || mail.Address != issuer.Email)
+            add(nameof(issuer.Email), "Enter an email address.");
+        if (!Uri.TryCreate(issuer.CaServer, UriKind.Absolute, out var server) || server.Scheme != Uri.UriSchemeHttps || server.UserInfo != "")
+            add(nameof(issuer.CaServer), "Enter the issuer's ACME address. It starts with https://.");
+        if (issuer.Challenge == AcmeChallenge.Dns && !DnsAccounts.Exists(a => a.Provider == issuer.DnsProvider))
+            add(nameof(issuer.DnsProvider), "Choose a DNS provider with a saved login.");
+        if ((issuer.EabKeyId == "") != (issuer.ProtectedEabKey == ""))
+            add(nameof(issuer.EabKeyId), "Account binding needs both a key ID and a key.");
     }
 
     public static bool IsValidPath(string path) => PathPattern().IsMatch(path);
@@ -122,15 +149,15 @@ public sealed partial class RoutingState
             add("The WAF can only be turned off when access is limited to the local network.");
     }
 
-    private void CheckCertificate(ProxyHost host, RoutingLimits limits, Action<string, string> add)
+    private void CheckCertificate(ProxyHost host, Action<string, string> add)
     {
         const string field = "Certificate";
         if (host.CertificateSource == CertificateSource.Acme)
         {
-            var resolver = limits.Resolvers.FirstOrDefault(r => r.Name == host.AcmeResolver);
+            var resolver = Issuers.Find(r => r.Name == host.AcmeResolver);
             if (resolver is null)
                 add(field, "Choose a certificate.");
-            else if (host.AcmeWildcard && !resolver.Wildcard)
+            else if (host.AcmeWildcard && !resolver.CanIssueWildcards)
                 add(field, $"{resolver.Label} cannot issue wildcard certificates.");
             else if (host.AcmeWildcard && host.Hostnames.Any(h => h.Count(c => c == '.') < 2))
                 add(field, "A wildcard certificate needs hostnames below a domain, such as app.example.com.");

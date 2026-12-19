@@ -119,9 +119,12 @@ public sealed class Browser
                     break;
             }
 
-            left.Remove(name);
+            if (element is not IHtmlInputElement { Type: "checkbox" or "radio" })
+                left.Remove(name);
         }
 
+        foreach (var name in fields.Select(f => f.Name))
+            left.Remove(name);
         if (left.Count > 0)
             throw new InvalidOperationException($"The form on {page.Url} has no field {string.Join(", ", left.Keys)}.");
 

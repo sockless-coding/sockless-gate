@@ -1,3 +1,4 @@
+using System.Text.RegularExpressions;
 using Microsoft.EntityFrameworkCore;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
@@ -9,7 +10,7 @@ namespace Sockless.Gate.Features.Statistics;
 /// Adds the firewall rule to blocked requests. The access log doesn't contain it, so it is looked up in CrowdSec and
 /// matched on address, host, method, path and time. A request that can't be matched simply shows no rule.
 /// </summary>
-public sealed class MatchFirewallRules(IServiceScopeFactory scopes, DatabaseStartup database, ILogger<MatchFirewallRules> logger) : BackgroundService
+public sealed partial class MatchFirewallRules(IServiceScopeFactory scopes, DatabaseStartup database, ILogger<MatchFirewallRules> logger) : BackgroundService
 {
     private const int MaxRule = 500;
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
@@ -50,7 +51,9 @@ public sealed class MatchFirewallRules(IServiceScopeFactory scopes, DatabaseStar
             return;
 
         var hostnames = await db.Hosts.AsNoTracking().ToDictionaryAsync(h => h.Id, h => h.Hostnames, ct);
-        Assign(open, matches, hostnames);
+        var own = await db.FirewallRules.AsNoTracking().Select(r => new { r.Id, r.Name }).ToListAsync(ct);
+        var names = own.ToDictionary(r => $"custom-{r.Id:N}", r => r.Name);
+        Assign(open, [.. matches.Select(m => m with { Rule = NameOwnRules(m.Rule, names) })], hostnames);
         await db.SaveChangesAsync(ct);
     }
 
@@ -70,4 +73,12 @@ public sealed class MatchFirewallRules(IServiceScopeFactory scopes, DatabaseStar
             request.Rule = AccessLogLine.Clean(best.Rule, MaxRule);
         }
     }
+
+    /// <summary>CrowdSec only knows the number of a rule made here.</summary>
+    internal static string NameOwnRules(string text, IReadOnlyDictionary<string, string> names) => string.Join("; ", text.Split("; ").Select(part =>
+        OwnRule().Match(part) is not { Success: true } own ? part
+            : names.TryGetValue(own.Value, out var name) ? $"{name} (your own rule)" : "A rule of your own that was deleted"));
+
+    [GeneratedRegex("custom-[0-9a-f]{32}")]
+    private static partial Regex OwnRule();
 }

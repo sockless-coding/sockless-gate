@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219083525_PolicyAllowedRanges";
+    public override string LastMigrationId => "20261219142836_PortConnection";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -220,6 +220,63 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("BlockedRequests");
             });
 
+        modelBuilder.Entity("Sockless.Gate.Domain.CertIssuer", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("CaCertificates")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("CaServer")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Challenge")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("DnsProvider")
+                    .HasColumnType("text");
+
+                b.Property<string>("EabKeyId")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Email")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("InTraefikFile")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("Label")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedEabKey")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Storage")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.HasIndex("DnsProvider");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("Issuers");
+            });
+
         modelBuilder.Entity("Sockless.Gate.Domain.Certificate", b =>
             {
                 b.Property<Guid>("Id")
@@ -271,6 +328,48 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("Certificates");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.DnsAccount", b =>
+            {
+                b.Property<string>("Provider")
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedFields")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset>("UpdatedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Provider");
+
+                b.ToTable("DnsAccounts");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.FirewallRule", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Conditions")
+                    .IsRequired()
+                    .HasColumnType("jsonb");
+
+                b.Property<bool>("Enabled")
+                    .HasColumnType("boolean");
+
+                b.PrimitiveCollection<List<Guid>>("HostIds")
+                    .IsRequired()
+                    .HasColumnType("uuid[]");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("FirewallRules");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.GateUser", b =>
@@ -400,6 +499,24 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.ToTable("LogPosition");
             });
 
+        modelBuilder.Entity("Sockless.Gate.Domain.PortConnection", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ProtectedToken")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("PortConnections");
+            });
+
         modelBuilder.Entity("Sockless.Gate.Domain.ProxyHost", b =>
             {
                 b.Property<Guid>("Id")
@@ -475,6 +592,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<bool>("IssuersTakenOver")
+                    .HasColumnType("boolean");
+
                 b.HasKey("Id");
 
                 b.ToTable("Settings");
@@ -483,7 +603,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     new
                     {
                         Id = 1,
-                        CrowdSecOutage = "Block"
+                        CrowdSecOutage = "Block",
+                        IssuersTakenOver = false
                     });
             });
 
@@ -594,6 +715,14 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .HasForeignKey("UserId")
                     .OnDelete(DeleteBehavior.Cascade)
                     .IsRequired();
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.CertIssuer", b =>
+            {
+                b.HasOne("Sockless.Gate.Domain.DnsAccount", null)
+                    .WithMany()
+                    .HasForeignKey("DnsProvider")
+                    .OnDelete(DeleteBehavior.Restrict);
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.HostRoute", b =>

@@ -1,0 +1,39 @@
+@page "/issuers/dns/{provider}"
+@model EditDnsLoginModel
+@using Sockless.Gate.Features.Issuers
+@{ ViewData["Title"] = $"Login for {Model.Definition.Name}"; ViewData["Section"] = "Certificates"; }
+<p class="breadcrumbs"><a href="/certificates">Certificates</a> / <a href="/issuers">Issuers</a> / @Model.Definition.Name</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>Traefik uses it to add and remove DNS records while it requests a certificate.</p></div></div>
+<form method="post" class="form" autocomplete="off">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        @foreach (var field in Model.Definition.Fields)
+        {
+            var key = $"Values[{field.Variable}]";
+            var id = $"field-{field.Variable}";
+            var error = ViewData.ModelState.HasError(key) ? ViewData.ModelState[key]!.Errors[0].ErrorMessage : null;
+            <div class="field">
+                <label for="@id">@field.Label</label>
+                <input id="@id" name="@key" type="@(field.Secret ? "password" : "text")" value="@(field.Secret ? "" : Model.Values.GetValueOrDefault(field.Variable))"
+                       autocomplete="off" autocapitalize="off" spellcheck="false" aria-invalid="@(error is null ? null : "true")" aria-describedby="@(error is null ? null : id + "-error")">
+                @if (field.Hint != "") { <p class="hint">@field.Hint</p> }
+                @if (field.Secret && Model.Exists) { <p class="hint">Leave empty to keep the saved one.</p> }
+                @if (error is not null) { <p class="field-error" id="@(id)-error">@error</p> }
+            </div>
+        }
+    </section>
+    <p class="secondary">Stored encrypted and never shown again. Someone who takes over Sockless Gate could change your DNS with it, so limit it to the zones you need if @Model.Definition.Name allows that.</p>
+    @if (Model.InUse)
+    {
+        <p class="callout warning">Traefik restarts to read a changed login. Every site, and this page, is unavailable for a few seconds.</p>
+    }
+    <div class="actions"><button class="btn primary" type="submit">Save login</button><a class="btn" href="/issuers">Cancel</a></div>
+</form>
+@if (Model.Exists)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete login</h2>
+        <p>Only possible when no issuer uses it.</p>
+        <button class="btn danger" type="submit">Delete the login for @Model.Definition.Name</button>
+    </form>
+}

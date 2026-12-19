@@ -82,7 +82,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/hosts", "/hosts/new", "/hosts/import", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password", "/account/two-factor"])
+        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/bans/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/hosts", "/hosts/new", "/hosts/import", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password", "/account/two-factor"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -100,8 +100,8 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var certificate = await QueryAsync(db => db.Certificates.Select(c => c.Id).SingleAsync(Ct));
 
         string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password", "/account/two-factor"];
-        string[] operators = ["/bans", "/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
-        string[] admins = [$"{host}/exceptions", "/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/settings", "/audit"];
+        string[] operators = ["/bans", "/bans/new", "/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
+        string[] admins = [$"{host}/exceptions", "/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/settings", "/audit"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
         await ExpectAsync(@operator, [.. everyone, .. operators], admins);

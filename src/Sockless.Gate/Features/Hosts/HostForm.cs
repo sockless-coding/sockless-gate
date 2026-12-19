@@ -98,7 +98,7 @@ public sealed class HostInput
 }
 
 /// <summary>What a host can be set to, for pages that let the user choose.</summary>
-public abstract class HostChoicesPage(GateDbContext db, GateOptions options) : PageModel
+public abstract class HostChoicesPage(GateDbContext db) : PageModel
 {
     public List<AccessPolicy> Policies { get; private set; } = [];
     public OutageAction DefaultOutage { get; private set; }
@@ -111,10 +111,10 @@ public abstract class HostChoicesPage(GateDbContext db, GateOptions options) : P
         DefaultOutage = await db.Settings.Select(s => s.CrowdSecOutage).SingleAsync(ct);
 
         var acme = new SelectListGroup { Name = "Automatic (ACME)" };
-        foreach (var resolver in options.CertResolvers)
+        foreach (var resolver in await db.Issuers.AsNoTracking().OrderBy(i => i.Label).ThenBy(i => i.Name).ToListAsync(ct))
         {
             CertificateChoices.Add(new(resolver.Label, $"acme:{resolver.Name}") { Group = acme });
-            if (resolver.Wildcard)
+            if (resolver.CanIssueWildcards)
                 CertificateChoices.Add(new($"{resolver.Label}, wildcard", $"acme-wildcard:{resolver.Name}") { Group = acme });
         }
 
@@ -124,7 +124,7 @@ public abstract class HostChoicesPage(GateDbContext db, GateOptions options) : P
     }
 }
 
-public abstract class HostFormPage(GateDbContext db, GateOptions options) : HostChoicesPage(db, options)
+public abstract class HostFormPage(GateDbContext db) : HostChoicesPage(db)
 {
     [BindProperty] public HostInput Input { get; set; } = new();
 }

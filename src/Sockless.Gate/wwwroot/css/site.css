@@ -116,6 +116,8 @@ th.number { text-align: right; }
 .hint { margin-top: var(--sl-space-xs); font-size: 0.75rem; color: var(--sl-text-secondary); }
 .field-error { margin-top: var(--sl-space-xs); color: var(--sl-danger); }
 .columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr)); gap: var(--sl-space-lg); }
+.columns.narrow { grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); gap: var(--sl-space-md); }
+.spaced > * + * { margin-top: var(--sl-space-md); }
 fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .check { display: grid; grid-template-columns: 1.25rem 1fr; gap: 0 var(--sl-space-sm); align-items: start; }
 .check + .check, .field + .check, .stack > .field + .field { margin-top: 0.75rem; }

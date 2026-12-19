@@ -1,0 +1,33 @@
+@page "/services/port"
+@model EditPortConnectionModel
+@using Sockless.Gate.Features.Services
+@{ ViewData["Title"] = "Sockless Port"; ViewData["Section"] = "Services"; }
+<p class="breadcrumbs"><a href="/services">Services</a> / Sockless Port</p>
+<div class="page-header"><div><h1>Sockless Port</h1><p>Lets you update and restart the containers of this installation from here. Sockless Port has the Docker access that needs; Sockless Gate doesn't get it.</p></div></div>
+<form method="post" class="form" autocomplete="off">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <p>In Sockless Port, adopt this installation as a stack, open its <strong>API</strong> tab and create a token that may update and restart.</p>
+        <div class="field">
+            <label asp-for="Input.Url">Address</label>
+            <input asp-for="Input.Url" type="text" placeholder="https://port.example.com" autocapitalize="off" spellcheck="false">
+            <p class="hint">With http://, the token can be read by anyone on the network in between.</p>
+            <field-error for="Input.Url" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Token">Token</label>
+            <input asp-for="Input.Token" type="password" autocomplete="off">
+            @if (Model.Exists) { <p class="hint">Leave empty to keep the saved one.</p> }
+            <field-error for="Input.Token" />
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save connection</button><a class="btn" href="/services">Cancel</a></div>
+</form>
+@if (Model.Exists)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Disconnect</h2>
+        <p>Sockless Gate forgets the address and the token. Nothing is stopped.</p>
+        <button class="btn danger" type="submit">Disconnect Sockless Port</button>
+    </form>
+}
