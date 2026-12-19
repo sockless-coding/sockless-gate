@@ -7,7 +7,8 @@ public sealed record DnsField(string Variable, string Label, bool Secret = true,
 public sealed record DnsProvider(string Key, string Name, params DnsField[] Fields);
 
 /// <summary>
-/// DNS providers offered for the DNS challenge. Each was checked against Traefik 3.7.23: it knows the name, and reads
+/// DNS providers offered for the DNS challenge. Each was checked against Traefik 3.7.23, and 3.8.3 has the
+/// same version of the DNS library (lego 5.10.3): it knows the name, and reads
 /// exactly these fields from files. Route 53 is missing because that could not be confirmed for it.
 /// </summary>
 public static class DnsProviders

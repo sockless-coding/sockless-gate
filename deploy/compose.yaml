@@ -4,13 +4,13 @@ services:
   # Prepares the volumes once: gate must be able to write to them, and Docker can't create the mount point for
   # "static" inside a read-only volume. Uses Traefik's image so that Traefik never waits for gate.
   prepare:
-    image: traefik:v3.7.23
+    image: traefik:v3.8.3
     entrypoint: ["sh", "-c", "mkdir -p /certificates/static && chown 1654:1654 /certificates /traefik-settings /crowdsec-settings && chmod 700 /traefik-settings /crowdsec-settings"]
     network_mode: none
     volumes: [certificates:/certificates, traefik-settings:/traefik-settings, crowdsec-settings:/crowdsec-settings]
 
   traefik:
-    image: traefik:v3.7.23
+    image: traefik:v3.8.3
     restart: unless-stopped
     # Starts Traefik, and restarts it for settings from gate that it only reads at startup. Also rotates the access log,
     # which Traefik never does. Both have to live in this container: a separate one can't signal Traefik without Docker

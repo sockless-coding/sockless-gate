@@ -29,6 +29,7 @@ services:
     image: ghcr.io/letsencrypt/pebble:latest
     environment: { PEBBLE_VA_ALWAYS_VALID: "1", PEBBLE_VA_NOSLEEP: "1" }
     networks: [edge]
+    configs: [{ source: pebble, target: /test/config/pebble-config.json }]
 
   whoami:
     image: traefik/whoami:latest
@@ -66,3 +67,16 @@ services:
 networks:
   sweden: { internal: true, ipam: { config: [{ subnet: 130.237.28.0/28 }] } }
   america: { internal: true, ipam: { config: [{ subnet: 12.0.0.0/28 }] } }
+
+configs:
+  # Pebble's own settings also have a profile for 6 days, and it picks one at random. Traefik renews such a certificate
+  # every time it starts, so checks that a certificate is kept would fail now and then.
+  pebble:
+    content: |
+      { "pebble": {
+        "listenAddress": "0.0.0.0:14000", "managementListenAddress": "0.0.0.0:15000",
+        "certificate": "test/certs/localhost/cert.pem", "privateKey": "test/certs/localhost/key.pem",
+        "httpPort": 5002, "tlsPort": 5001, "ocspResponderURL": "", "externalAccountBindingRequired": false,
+        "retryAfter": { "authz": 3, "order": 5 }, "keyAlgorithm": "ecdsa",
+        "profiles": { "default": { "description": "90 days", "validityPeriod": 7776000 } }
+      } }
