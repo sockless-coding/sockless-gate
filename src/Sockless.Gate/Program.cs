@@ -18,6 +18,7 @@ using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
 using Sockless.Gate.Integrations.ActiveDirectory;
 using Sockless.Gate.Integrations.CrowdSec;
+using Sockless.Gate.Integrations.Port;
 using Sockless.Gate.Integrations.Traefik;
 
 var builder = WebApplication.CreateBuilder(args);
@@ -118,6 +119,8 @@ services.AddHttpClient<CrowdSecApi>((provider, http) =>
     http.DefaultRequestHeaders.UserAgent.ParseAdd("sockless-gate/1.0"); // CrowdSec refuses logins without name/version
     http.Timeout = TimeSpan.FromSeconds(5);
 });
+// No redirects: the token must only go to the address it was entered for.
+services.AddHttpClient<PortApi>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
 services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();

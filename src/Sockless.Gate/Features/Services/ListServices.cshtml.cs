@@ -3,13 +3,14 @@ using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
+using Sockless.Gate.Integrations.Port;
 
 namespace Sockless.Gate.Features.Services;
 
 /// <summary>The programs Gate controls: whether they took the latest settings, and a way to restart them.</summary>
 [Authorize(Capabilities.ManageServices)]
 public sealed class ListServicesModel(
-    GateDbContext db, [FromKeyedServices(ServiceSettings.Traefik)] ServiceSettings traefik, [FromKeyedServices(ServiceSettings.CrowdSec)] ServiceSettings crowdSec) : PageModel
+    GateDbContext db, PortApi port, [FromKeyedServices(ServiceSettings.Traefik)] ServiceSettings traefik, [FromKeyedServices(ServiceSettings.CrowdSec)] ServiceSettings crowdSec) : PageModel
 {
     /// <param name="State">Null when the program never reported.</param>
     public sealed record Service(string Key, string Name, string Purpose, string Button, string Effect, bool IsAvailable, ServiceStatus? State, string Wanted)
@@ -28,13 +29,40 @@ public sealed class ListServicesModel(
 
     public List<Service> Services { get; private set; } = [];
 
-    public async Task OnGetAsync(CancellationToken ct) => Services =
-    [
-        new(ServiceSettings.Traefik, "Traefik", "Receives every visitor and passes them on to your sites.", "Restart Traefik",
-            "Every site, and this page, is unavailable for a few seconds.", traefik.IsAvailable, traefik.Read(), await traefik.WantedAsync(ct)),
-        new(ServiceSettings.CrowdSec, "CrowdSec", "Inspects requests and decides who is banned.", "Reload CrowdSec",
-            "It reads its rules again. The firewall is away for about three seconds, in which hosts that block while CrowdSec is down refuse visitors.", crowdSec.IsAvailable, crowdSec.Read(), await crowdSec.WantedAsync(ct)),
-    ];
+    /// <summary>Null without a connection to Sockless Port.</summary>
+    public PortAnswer<PortStack>? Containers { get; private set; }
+
+    public async Task OnGetAsync(CancellationToken ct)
+    {
+        Containers = await port.GetStackAsync(ct);
+        Services =
+        [
+            new(ServiceSettings.Traefik, "Traefik", "Receives every visitor and passes them on to your sites.", "Restart Traefik",
+                "Every site, and this page, is unavailable for a few seconds.", traefik.IsAvailable, traefik.Read(), await traefik.WantedAsync(ct)),
+            new(ServiceSettings.CrowdSec, "CrowdSec", "Inspects requests and decides who is banned.", "Reload CrowdSec",
+                "It reads its rules again. The firewall is away for about three seconds, in which hosts that block while CrowdSec is down refuse visitors.", crowdSec.IsAvailable, crowdSec.Read(), await crowdSec.WantedAsync(ct)),
+        ];
+    }
+
+    /// <summary>Updates or restarts every container, Gate's own included. Sockless Port does the work, so it goes on without Gate.</summary>
+    public async Task<IActionResult> OnPostContainersAsync(string? operation, CancellationToken ct)
+    {
+        if (operation is not (PortApi.Update or PortApi.Restart))
+            return BadRequest();
+
+        var answer = await port.StartAsync(operation, ct);
+        if (answer?.Value is null)
+        {
+            ModelState.AddModelError("", answer?.Problem ?? "Connect Sockless Port first.");
+            await OnGetAsync(ct);
+            return Page();
+        }
+
+        db.Audit.Add(AuditEntry.For(User.Identity!.Name!, $"containers.{operation}", "All containers", null, null));
+        await db.SaveChangesAsync(ct);
+        this.Notify(operation == PortApi.Update ? "Sockless Port updates the containers. This page can be away for a moment." : "Sockless Port restarts the containers. This page is away for a moment.");
+        return Redirect("/services");
+    }
 
     public async Task<IActionResult> OnPostRestartAsync(string? service, CancellationToken ct)
     {

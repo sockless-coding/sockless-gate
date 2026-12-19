@@ -15,6 +15,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<Certificate> Certificates => Set<Certificate>();
     public DbSet<CertIssuer> Issuers => Set<CertIssuer>();
     public DbSet<FirewallRule> FirewallRules => Set<FirewallRule>();
+    public DbSet<PortConnection> PortConnections => Set<PortConnection>();
     public DbSet<DnsAccount> DnsAccounts => Set<DnsAccount>();
     public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
     public DbSet<TrafficBucket> Traffic => Set<TrafficBucket>();
@@ -89,6 +90,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.HasOne<DnsAccount>().WithMany().HasForeignKey(i => i.DnsProvider).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<DnsAccount>().HasKey(a => a.Provider);
+        builder.Entity<PortConnection>().Property(c => c.Id).ValueGeneratedNever();
         builder.Entity<FirewallRule>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();

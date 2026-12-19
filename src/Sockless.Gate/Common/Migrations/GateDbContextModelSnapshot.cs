@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219142217_FirewallRules";
+    public override string LastMigrationId => "20261219142836_PortConnection";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -497,6 +497,24 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasKey("Id");
 
                 b.ToTable("LogPosition");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.PortConnection", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("ProtectedToken")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Url")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("PortConnections");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.ProxyHost", b =>

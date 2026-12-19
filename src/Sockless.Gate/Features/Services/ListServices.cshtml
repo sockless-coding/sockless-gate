@@ -3,6 +3,7 @@
 @using Sockless.Gate.Features.Services
 @{ ViewData["Title"] = "Services"; ViewData["Section"] = "Services"; }
 <div class="page-header"><div><h1>Services</h1><p>The programs that do the work. Times are in UTC.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
 @foreach (var service in Model.Services)
 {
     var (label, tone) = service.Badge;
@@ -34,3 +35,51 @@
         }
     </section>
 }
+<section class="card">
+    <div class="card-header"><h2>Containers</h2><a class="btn" href="/services/port">@(Model.Containers is null ? "Connect Sockless Port" : "Connection")</a></div>
+    @if (Model.Containers is null)
+    {
+        <p class="secondary">Connect Sockless Port to see the versions that run here, and to update or restart them. Optional; everything else works without it.</p>
+    }
+    else if (Model.Containers.Value is not { } stack)
+    {
+        <p class="callout warning">@Model.Containers.Problem</p>
+    }
+    else
+    {
+        <p class="secondary">From Sockless Port, as the stack @stack.Name on @stack.Endpoint.</p>
+        @if (stack.Problem is { } problem) { <p class="callout warning">@problem</p> }
+        @if (stack.LastJob is { } job)
+        {
+            <p>Last @job.Operation: <span class="badge @(job.Status switch { "succeeded" => "success", "failed" => "danger", _ => "warning" })">@(job.Status == "running" ? "Running…" : job.Status)</span> <span class="mono">@job.Started.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</span> @job.Message</p>
+        }
+        @* "prepare" only runs once, before the others. *@
+        @if (stack.Services?.Where(s => s.Name != "prepare").ToList() is { Count: > 0 } containers)
+        {
+            <div class="table-card">
+                <table>
+                    <thead><tr><th>Container</th><th>Image</th><th>State</th><th>Update</th></tr></thead>
+                    <tbody>
+                    @foreach (var container in containers)
+                    {
+                        <tr>
+                            <td>@container.Name</td>
+                            <td class="mono">@container.Image</td>
+                            <td><span class="badge @(container.Running == container.Containers ? "success" : "warning")">@(container.Running == container.Containers ? "Running" : "Stopped")</span></td>
+                            <td>@switch (container.UpdateAvailable) { case true: <span class="badge warning">Update available</span> break; case false: <text>Newest</text> break; default: <span class="secondary">Not checked</span> break; }</td>
+                        </tr>
+                    }
+                    </tbody>
+                </table>
+            </div>
+        }
+        @if (stack.CanOperate)
+        {
+            <p class="callout warning">Both buttons also restart Traefik and Sockless Gate, so every site is unavailable for a moment. Updating gets newer images only. A release of Sockless Gate can also have new files in the deploy folder; make a backup and follow the steps under Update in its README.</p>
+            <form method="post" asp-page-handler="Containers" class="actions">
+                <button class="btn danger" type="submit" name="operation" value="update">Update all containers</button>
+                <button class="btn danger" type="submit" name="operation" value="restart">Restart all containers</button>
+            </form>
+        }
+    }
+</section>

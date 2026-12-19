@@ -27,7 +27,7 @@ public static class DnsProviders
         new("infomaniak", "Infomaniak", new DnsField("INFOMANIAK_ACCESS_TOKEN", "Access token")),
         new("inwx", "INWX", new DnsField("INWX_USERNAME", "Username", Secret: false), new DnsField("INWX_PASSWORD", "Password")),
         new("ionos", "IONOS", new DnsField("IONOS_API_KEY", "API key", Hint: "Prefix and secret, with a dot between them.")),
-        new("loopia", "Loopia", new DnsField("LOOPIA_API_USER", "API user", Secret: false, Hint: "Made in Loopia's customer zone, and ends with @loopiaapi. Not your normal login."), new DnsField("LOOPIA_API_PASSWORD", "API password")),
+        new("loopia", "Loopia", new DnsField("LOOPIA_API_USER", "API user", Secret: false, Hint: "Made in Loopia's customer zone, with the permissions addZoneRecord, getZoneRecords, removeZoneRecord and removeSubdomain. Not your normal login."), new DnsField("LOOPIA_API_PASSWORD", "API password")),
         new("namecheap", "Namecheap", new DnsField("NAMECHEAP_API_USER", "API user", Secret: false), new DnsField("NAMECHEAP_API_KEY", "API key")),
         new("netcup", "netcup", new DnsField("NETCUP_CUSTOMER_NUMBER", "Customer number", Secret: false), new DnsField("NETCUP_API_KEY", "API key"), new DnsField("NETCUP_API_PASSWORD", "API password")),
         new("ovh", "OVHcloud", new DnsField("OVH_ENDPOINT", "Endpoint", Secret: false, Hint: "Such as ovh-eu or ovh-ca."), new DnsField("OVH_APPLICATION_KEY", "Application key"),
