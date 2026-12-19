@@ -16,8 +16,14 @@ Sockless Gate is never in the request path. Traefik polls it for configuration a
 
 You need Docker with Compose, and a DNS name for the admin page that resolves to this server on your LAN.
 
-1. In `deploy/`, copy `.env.example` to `.env` and `traefik/traefik.example.yml` to `traefik/traefik.yml`.
-2. Fill in `.env`. Put the same CrowdSec key in `secrets/bouncer_key`, without a line break at the end, and the same config key in `traefik.yml`.
+1. In `deploy/`, run this with the DNS name of your admin page:
+
+   ```
+   ./init.sh gate.example.com
+   ```
+
+   It makes `.env`, `secrets/bouncer_key` and `traefik/traefik.yml`, with a random value for every password and key. It never replaces a value that is already there. You don't need a CrowdSec account.
+2. Look through `.env` for the optional settings.
 3. Check that `lan-only` in `traefik/dynamic/middlewares.yml` matches your networks.
 4. Start it:
 

@@ -13,6 +13,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Backup and restore scripts
+- `deploy/init.sh`: makes the passwords and keys of a new installation and writes them to the three files that need them. Tested with Git Bash on Windows and in a Debian container, not yet on a real server
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md)). Gate's own pages use .NET's development certificate there, because browsers don't cache styles and fonts behind a certificate warning
 - Managing Traefik and CrowdSec from the UI: certificate issuers and DNS logins, bans by hand, firewall rules of your own, restarting and reloading, and updating the containers through Sockless Port (its API is on the branch `feature/stack-api` there)
