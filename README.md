@@ -14,12 +14,12 @@ Sockless Gate is never in the request path. Traefik polls it for configuration a
 
 ## Install
 
-You need Docker with Compose, and a DNS name for the admin page that resolves to this server on your LAN.
+You need Docker with Compose, and a DNS name for the admin page that resolves to this server on your LAN. The server needs a fixed address there.
 
-1. In `deploy/`, run this with the DNS name of your admin page:
+1. In `deploy/`, run this with the DNS name of your admin page and the server's LAN address:
 
    ```
-   ./init.sh gate.example.com
+   ./init.sh gate.example.com 192.0.2.10
    ```
 
    It makes `.env`, `secrets/bouncer_key` and `traefik/traefik.yml`, with a random value for every password and key. It never replaces a value that is already there. You don't need a CrowdSec account.
@@ -33,8 +33,10 @@ You need Docker with Compose, and a DNS name for the admin page that resolves to
 
    This downloads the newest release. To run your own build of the code, add `--build`.
 
-5. Open `https://<GATE_HOSTNAME>`, enter the setup code from `.env` and create the first administrator. Your browser warns about the certificate, because there is no issuer for real ones yet.
+5. Open `https://<GATE_HOSTNAME>:8444`, enter the setup code from `.env` and create the first administrator. Your browser warns about the certificate, because there is no issuer for real ones yet.
 6. Choose **Certificates**, then **Certificate issuers**, and complete the two that are listed. See [Certificate issuers](#certificate-issuers).
+
+The admin page has its own port, 8444, which is only open on the LAN address you gave. **Never forward it in your router.** Ports 80 and 443 serve your sites and don't lead to the admin page. To use another port, set `GATE_PORT` in `.env`.
 
 To try it next to another proxy, set `HTTP_PORT` and `HTTPS_PORT` in `.env`.
 
@@ -81,7 +83,7 @@ For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`.
 
 Optional. Users can sign in through an OpenID Connect provider such as Keycloak, Authentik, Authelia or Microsoft Entra ID. Local accounts keep working next to it.
 
-1. At the provider, register an application with a client secret and the redirect address `https://<GATE_HOSTNAME>/signin-oidc`.
+1. At the provider, register an application with a client secret and the redirect address `https://<GATE_HOSTNAME>:8444/signin-oidc`.
 2. Let it send the user's groups in a claim named `groups`. If it uses another name, set `OIDC_ROLE_CLAIM`.
    - Keycloak: add a *Group Membership* mapper to the client and turn off *Full group path*.
    - Entra ID: define app roles, assign them, and set `OIDC_ROLE_CLAIM=roles`.
@@ -152,7 +154,7 @@ Both scripts are in `deploy/` and need only Docker and a shell.
   0 3 * * * /srv/sockless-gate/deploy/backup.sh
   ```
 
-- **A restore** works on this server or a new one. On a new one, get the same or a newer version from Git first; you don't need to fill in `.env`. It replaces everything, including users and passwords, and saves what was there as `before-restore-...`. Sites are down for about a minute.
+- **A restore** works on this server or a new one. On a new one, get the same or a newer version from Git first; you don't need to fill in `.env`. If its LAN address is different, put that first: `GATE_ADDRESS=192.0.2.20 ./restore.sh ...`. It replaces everything, including users and passwords, and saves what was there as `before-restore-...`. Sites are down for about a minute.
 - **Not included:** the access log, CrowdSec's current bans, and the country database, which is downloaded again.
 
 ## Update
@@ -169,6 +171,12 @@ docker compose up -d
 
 - **The checkout** brings the matching Traefik and CrowdSec files. Git keeps your own edits, and stops if a release changed the same file.
 - **Your `traefik/traefik.yml`** isn't touched. For visited pages and referring sites in the statistics, an installation from before they were added needs two more lines under `accessLog`, `fields`, `headers`, `names`, as in `traefik.example.yml`: `Sec-Fetch-Dest: keep` and `Referer: keep`. Then run `docker compose restart traefik`.
+- **The admin page moved to its own port.** An installation from before that needs three changes, before `docker compose pull`:
+  1. In `.env`, add `GATE_ADDRESS=` with this server's LAN address.
+  2. In `traefik/traefik.yml`, add the entry point `admin`, as in `traefik.example.yml`.
+  3. With an OpenID Connect provider, change the redirect address there to `https://<GATE_HOSTNAME>:8444/signin-oidc`.
+
+  Afterwards the admin page is at `https://<GATE_HOSTNAME>:8444`.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 
@@ -182,7 +190,8 @@ docker compose up -d
   docker compose exec db psql -U gate -d gate -c "WITH u AS (UPDATE \"AspNetUsers\" SET \"TwoFactorEnabled\" = false WHERE \"NormalizedUserName\" = upper('admin') RETURNING \"Id\") DELETE FROM \"AspNetUserTokens\" WHERE \"UserId\" IN (SELECT \"Id\" FROM u)"
   ```
 
-- **If the admin page is unreachable**, check `traefik/dynamic/gate.yml`. It doesn't depend on Sockless Gate.
+- **If the admin page is unreachable**, check that you use port 8444, that the server still has the address in `GATE_ADDRESS`, and `traefik/dynamic/gate.yml`. None of that depends on Sockless Gate.
+- **If the server gets another LAN address**, change `GATE_ADDRESS` in `.env` and run `docker compose up -d`. Until then Traefik can't start, so no site works after a restart.
 - **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.
 - **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.
 

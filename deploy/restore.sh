@@ -29,6 +29,16 @@ grep -qx 'format=1' "$work/about.txt" 2>/dev/null || fail "$file is not a Sockle
 about() { sed -n "s/^$1=//p" "$work/about.txt"; }
 echo "Backup of $(about created): hosts $(about hosts), uploaded certificates $(about certificates)."
 
+setting() { if [ -f "$2" ]; then sed -n "s/^$1=//p" "$2" | tail -1 | tr -d '\r'; fi; }
+# The admin page is published on an address of this server, which can be another one than in the backup.
+address="${GATE_ADDRESS:-$(setting GATE_ADDRESS .env)}"
+address="${address:-$(setting GATE_ADDRESS "$work/config/.env")}"
+[ -n "$address" ] || fail "the backup doesn't say where to publish the admin page. Add this server's LAN address: GATE_ADDRESS=192.0.2.10 ./restore.sh $file"
+[[ "$address" =~ ^[0-9.]+$ ]] || fail "GATE_ADDRESS '$address' is not an IPv4 address."
+if command -v ip > /dev/null && ! grep -qF " $address/" <<< "$(ip -o addr)"; then
+  fail "this server doesn't have the address $address. Give its own LAN address: GATE_ADDRESS=192.0.2.10 ./restore.sh $file"
+fi
+
 if [ -z "$assume_yes" ]; then
   echo "This replaces everything in this installation, including users and passwords. Sites are down for about a minute."
   read -r -p "Type restore to continue: " answer
@@ -44,11 +54,11 @@ elif [ -f .env ] && [ -n "$(docker compose ps -aq db 2>/dev/null)" ]; then
 fi
 
 # ---- Settings and secrets ----
-setting() { if [ -f "$2" ]; then sed -n "s/^$1=//p" "$2" | tail -1 | tr -d '\r'; fi; }
 old_bouncer_key="$(setting CROWDSEC_BOUNCER_KEY .env)"
 new_bouncer_key="$(setting CROWDSEC_BOUNCER_KEY "$work/config/.env")"
 
 cp "$work/config/.env" .env
+if grep -q '^GATE_ADDRESS=' .env; then sed -i "s/^GATE_ADDRESS=.*/GATE_ADDRESS=$address/" .env; else printf '\nGATE_ADDRESS=%s\n' "$address" >> .env; fi
 if [ -d "$work/config/secrets" ]; then mkdir -p secrets; cp -R "$work/config/secrets/." secrets/; fi
 if [ -f "$work/config/traefik/traefik.yml" ]; then cp "$work/config/traefik/traefik.yml" traefik/traefik.yml; fi
 
@@ -107,6 +117,11 @@ done
 [ -n "$started" ] || fail "everything was put back, but Sockless Gate doesn't answer. See: docker compose logs gate"
 
 echo "Restored. Sign in with the users and passwords from the backup."
+if ! grep -q '^  admin:' traefik/traefik.yml; then
+  echo
+  echo "The admin page can't be reached yet, because traefik/traefik.yml comes from an older version. Copy the lines of"
+  echo "\"admin\" from traefik/traefik.example.yml, then run: docker compose restart traefik"
+fi
 if [ "${#different[@]}" -gt 0 ]; then
   kept="backups/config-from-$(basename "$file" .tar.gz)"
   rm -rf "$kept"
