@@ -19,6 +19,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<DnsAccount> DnsAccounts => Set<DnsAccount>();
     public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
     public DbSet<TrafficBucket> Traffic => Set<TrafficBucket>();
+    public DbSet<VisitBucket> Visits => Set<VisitBucket>();
     public DbSet<BlockedRequest> BlockedRequests => Set<BlockedRequest>();
     public DbSet<LogPosition> LogPosition => Set<LogPosition>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
@@ -58,6 +59,11 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         {
             e.HasKey(t => new { t.Size, t.Start, t.HostId, t.Outcome, t.Country });
             e.HasIndex(t => t.HostId);
+        });
+        builder.Entity<VisitBucket>(e =>
+        {
+            e.HasKey(v => new { v.Size, v.Start, v.HostId, v.Kind, v.Name });
+            e.HasIndex(v => v.HostId);
         });
         builder.Entity<BlockedRequest>().HasIndex(b => b.At);
         builder.Entity<LogPosition>().Property(p => p.Id).ValueGeneratedNever();

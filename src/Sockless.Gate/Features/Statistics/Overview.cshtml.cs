@@ -26,6 +26,11 @@ public sealed class OverviewModel(GateDbContext db, CollectStatistics collector,
     public List<NamedCount> Countries { get; private set; } = [];
     public List<NamedCount> BlockedCountries { get; private set; } = [];
 
+    public List<NamedCount> Referrers { get; private set; } = [];
+
+    /// <summary>Null when the user may not see visited pages.</summary>
+    public List<NamedCount>? Pages { get; private set; }
+
     /// <summary>Null when the user may not see client addresses.</summary>
     public List<NamedCount>? Addresses { get; private set; }
     public string? Problem => collector.Problem;
@@ -48,6 +53,8 @@ public sealed class OverviewModel(GateDbContext db, CollectStatistics collector,
         Reasons = await query.ReasonsAsync(ct);
         Countries = await query.CountriesAsync(blockedOnly: false, ct);
         BlockedCountries = await query.CountriesAsync(blockedOnly: true, ct);
+        Referrers = await query.ReferrersAsync(ct);
+        Pages = User.Can(Capabilities.ViewVisitedPages) ? await query.PagesAsync(ct) : null;
         Addresses = User.Can(Capabilities.ViewClientIps) ? await query.AddressesAsync(ct) : null;
         return Page();
     }

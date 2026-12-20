@@ -68,6 +68,11 @@ public sealed partial class SampleDataTests(PostgresFixture postgres)
             Assert.All(traffic, t => Assert.Equal(Outcomes.Blocked.Contains(t.Outcome) ? 0 : t.Requests,
                 t.Time1 + t.Time2 + t.Time3 + t.Time4 + t.Time5 + t.Time6 + t.Time7 + t.Time8));
 
+            var visits = await db.Visits.AsNoTracking().ToListAsync(Ct);
+            Assert.Equal(Enum.GetValues<VisitKind>(), visits.Select(v => v.Kind).Distinct().Order());
+            Assert.DoesNotContain(visits, v => v.Start > now);
+            Assert.Equal(visits.Where(v => v.Size == BucketSize.Hour).Sum(v => v.Views), visits.Where(v => v.Size == BucketSize.Day).Sum(v => v.Views));
+
             Assert.Equal(Outcomes.Blocked, blocked.Select(b => b.Outcome).Distinct().Order());
             Assert.Equal(blocked.Select(b => b.At), blocked.Select(b => b.At).Order());
             Assert.All(blocked, b => Assert.True(b.At <= now && IPAddress.TryParse(b.ClientIp, out _) && (b.Rule != null) == (b.Outcome == Outcome.Firewall)));

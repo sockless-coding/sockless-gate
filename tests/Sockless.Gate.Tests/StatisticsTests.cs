@@ -18,7 +18,7 @@ internal static class Log
         var line = new Dictionary<string, object>
         {
             ["ClientHost"] = client, ["DownstreamContentSize"] = 1000, ["DownstreamStatus"] = status, ["Duration"] = (long)(ms * 1_000_000),
-            ["RequestMethod"] = method, ["RequestPath"] = path, ["RouterName"] = $"{router}@http", ["StartUTC"] = at.UtcDateTime.ToString("O"),
+            ["RequestMethod"] = method, ["RequestPath"] = path, ["RequestHost"] = "wiki.example.com", ["RouterName"] = $"{router}@http", ["StartUTC"] = at.UtcDateTime.ToString("O"),
         };
         if (origin is { } o)
             line["OriginStatus"] = o;
@@ -81,6 +81,51 @@ public class AccessLogTests
         Assert.Equal("", Parse(Log.Line("public", At, client: "not an address"))!.ClientIp);
         Assert.Null(Parse(Log.Line("public", At, status: 101, origin: 101, ms: 3_600_000))!.Milliseconds);
     }
+
+    private static readonly (string, string) Document = ("request_Sec-Fetch-Dest", "document");
+
+    [Fact]
+    public void Only_pages_that_were_served_are_page_views()
+    {
+        PageView? View(int status = 200, string method = "GET", params (string, string)[] headers) =>
+            Parse(Log.Line("public", At, status, status, "/docs?q=1", method: method, headers: headers))!.View;
+
+        Assert.Equal("/docs", View(headers: Document)!.Page);
+        Assert.NotNull(View(304, headers: Document));
+        Assert.Null(View());
+        Assert.Null(View(headers: ("request_Sec-Fetch-Dest", "image")));
+        Assert.Null(View(302, headers: Document));
+        Assert.Null(View(404, headers: Document));
+        Assert.Null(View(500, headers: Document));
+        Assert.Null(View(method: "POST", headers: Document));
+        Assert.Null(Parse(Log.Line("lan", At, 403, null, headers: Document))!.View);
+    }
+
+    [Theory]
+    [InlineData("https://www.Search.example.net/find?q=private", "search.example.net")]
+    [InlineData("http://203.0.113.5:8080/", "203.0.113.5")]
+    [InlineData("https://wiki.example.com/other", null)]
+    [InlineData("https://www.wiki.example.com/", null)]
+    [InlineData("", "")]
+    [InlineData("android-app://com.example.mail/", "")]
+    [InlineData("javascript:alert(1)", "")]
+    [InlineData("https://", "")]
+    public void Keeps_only_the_site_a_visitor_came_from(string referer, string? expected) =>
+        Assert.Equal(expected, Parse(Log.Line("public", At, headers: [Document, ("request_Referer", referer)]))!.View!.Referrer);
+
+    [Theory]
+    [InlineData("/", "/")]
+    [InlineData("/docs/getting-started-2026", "/docs/getting-started-2026")]
+    [InlineData("/wiki/GettingStartedWithTraefik", "/wiki/GettingStartedWithTraefik")]
+    [InlineData("/wiki/%C3%85ngstr%C3%B6m", "/wiki/%C3%85ngstr%C3%B6m")]
+    [InlineData("/photos/20261220/1234", "/photos/20261220/1234")]
+    [InlineData("/s/Xq7RtLmPz2KwBnE", "/s/…")]
+    [InlineData("/s/XqRtLmPzKwBnEaa/download", "/s/…/download")]
+    [InlineData("/reset/0b9f3c1e-6a52-4f0e-9d7b-2f1c8a7e5d43", "/reset/…")]
+    [InlineData("/reset/eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxIn0.c2lnbmF0dXJl", "/reset/…")]
+    [InlineData("/invite/abcdefghijklmnopqrstuvwxyzabcdef", "/invite/…")]
+    public void Hides_parts_of_a_page_that_look_like_a_key(string path, string expected) =>
+        Assert.Equal(expected, AccessLogLine.WithoutSecrets(path));
 
     [Theory]
     [InlineData("")]
@@ -252,6 +297,72 @@ public sealed class StatisticsTests(PostgresFixture postgres) : IAsyncDisposable
         }
     }
 
+    private static string Visit(string router, DateTimeOffset at, string path, string referer = "") =>
+        Log.Line(router, at, path: path, headers: [("request_Sec-Fetch-Dest", "document"), ("request_Referer", referer)]);
+
+    [Fact]
+    public async Task Overview_shows_where_visitors_came_from_and_hides_pages_from_viewers()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var host = (await @operator.AddHostAsync("wiki.example.com")).Replace("/hosts/", "/overview/");
+        await @operator.AddHostAsync("shop.example.com");
+        var (wiki, shop) = (await RouterAsync("wiki"), await RouterAsync("shop"));
+        var now = DateTimeOffset.UtcNow;
+        await CollectAsync(now, Visit(wiki, now, "/handbook?key=s3cret", "https://search.example.net/?q=s3cret"), Log.Line(wiki, now, path: "/logo.svg"));
+        await CollectAsync(now, Visit(wiki, now, "/handbook"), Visit(wiki, now, "/<b>"), Visit(shop, now, "/basket", "https://forum.example.org/"));
+
+        foreach (var size in Enum.GetValues<BucketSize>())
+            Assert.Equal(2, await QueryAsync(db => db.Visits.Where(v => v.Size == size && v.Name == "/handbook").SumAsync(v => v.Views, Ct)));
+
+        foreach (var period in (string[])["24h", "7d", "30d"])
+        {
+            var all = await @operator.GetStringAsync($"/overview?period={period}", Ct);
+            Assert.Contains("wiki: /handbook", all);
+            Assert.Contains("shop: /basket", all);
+            Assert.Contains("/&lt;b&gt;", all);
+            Assert.Contains("search.example.net", all);
+            Assert.Contains("Direct or unknown", all);
+            Assert.DoesNotContain("s3cret", all);
+            Assert.DoesNotContain("logo.svg", all);
+        }
+
+        var one = await @operator.GetStringAsync(host, Ct);
+        Assert.Contains("/handbook", one);
+        Assert.DoesNotContain("/basket", one);
+        Assert.DoesNotContain("forum.example.org", one);
+
+        foreach (var url in (string[])["/overview", host])
+        {
+            var page = await viewer.GetStringAsync(url, Ct);
+            Assert.Contains("search.example.net", page);
+            Assert.DoesNotContain("handbook", page);
+            Assert.DoesNotContain("Most visited pages", page);
+        }
+    }
+
+    [Fact]
+    public async Task Made_up_pages_cannot_fill_the_database()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        await @operator.AddHostAsync("wiki.example.com");
+        var router = await RouterAsync("wiki");
+        var now = DateTimeOffset.UtcNow;
+        var day = new DateTimeOffset(now.UtcDateTime.Date.AddDays(-1), TimeSpan.Zero);
+
+        string[] Pages(int minute) => [.. Enumerable.Range(0, 150).Select(i => Visit(router, day.AddMinutes(minute), $"/{minute}-{i}"))];
+        await CollectAsync(now, [.. Pages(0), .. Pages(1), .. Pages(2), Visit(router, day, "/0-1")]);
+
+        Task<int> Count(BucketSize size) => QueryAsync(db => db.Visits.CountAsync(v => v.Size == size && v.Kind == VisitKind.Page, Ct));
+        Assert.Equal(3 * CollectStatistics.MaxNamesPerMinute, await Count(BucketSize.Day));
+        Assert.Equal(450 + 1, await QueryAsync(db => db.Traffic.Where(t => t.Size == BucketSize.Day).SumAsync(t => t.Requests, Ct)));
+
+        await Collector.CleanUpAsync(now, Ct);
+        Assert.Equal(CollectStatistics.MaxNamesKept, await Count(BucketSize.Hour));
+        Assert.Equal(CollectStatistics.MaxNamesKept, await Count(BucketSize.Day));
+        Assert.Equal(2, await QueryAsync(db => db.Visits.Where(v => v.Size == BucketSize.Day && v.Name == "/0-1").SumAsync(v => v.Views, Ct)));
+    }
+
     [Fact]
     public async Task Lists_a_limited_number_of_blocked_requests_but_counts_them_all()
     {
@@ -275,16 +386,23 @@ public sealed class StatisticsTests(PostgresFixture postgres) : IAsyncDisposable
         var (wiki, gone) = (await RouterAsync("wiki"), await RouterAsync("shop"));
         var now = DateTimeOffset.UtcNow;
         (string, string) ban = ("downstream_X-Gate-Remediation", "ban");
-        await CollectAsync(now, Log.Line(wiki, now, 429, null, headers: ban), Log.Line(gone, now, 429, null, headers: ban));
+        await CollectAsync(now, Log.Line(wiki, now, 429, null, headers: ban), Log.Line(gone, now, 429, null, headers: ban),
+            Visit(wiki, now, "/"), Visit(gone, now, "/"));
 
         await @operator.SubmitAsync($"{shop}/delete", []);
         await Collector.CleanUpAsync(now, Ct);
         Assert.Equal(1, await QueryAsync(db => db.BlockedRequests.CountAsync(Ct)));
-        Assert.Equal(3, await QueryAsync(db => db.Traffic.CountAsync(Ct)));
+        Assert.Equal(6, await QueryAsync(db => db.Traffic.CountAsync(Ct))); // served and banned, per minute, hour and day
+        Assert.Equal(6, await QueryAsync(db => db.Visits.CountAsync(Ct))); // a page and a referrer, likewise
 
         await Collector.CleanUpAsync(now.AddDays(15), Ct);
         Assert.Equal(0, await QueryAsync(db => db.BlockedRequests.CountAsync(Ct)));
-        Assert.Equal([BucketSize.Hour, BucketSize.Day], await QueryAsync(db => db.Traffic.Select(t => t.Size).Order().ToListAsync(Ct)));
+        Assert.Equal([BucketSize.Hour, BucketSize.Day], await QueryAsync(db => db.Traffic.Select(t => t.Size).Distinct().Order().ToListAsync(Ct)));
+        Assert.Equal([BucketSize.Hour, BucketSize.Day], await QueryAsync(db => db.Visits.Select(v => v.Size).Distinct().Order().ToListAsync(Ct)));
+
+        await Collector.CleanUpAsync(now.AddDays(33), Ct);
+        Assert.Equal(0, await QueryAsync(db => db.Visits.CountAsync(Ct)));
+        Assert.Equal([BucketSize.Day], await QueryAsync(db => db.Traffic.Select(t => t.Size).Distinct().ToListAsync(Ct)));
 
         await Collector.CleanUpAsync(now.AddDays(400), Ct);
         Assert.Equal(0, await QueryAsync(db => db.Traffic.CountAsync(Ct)));

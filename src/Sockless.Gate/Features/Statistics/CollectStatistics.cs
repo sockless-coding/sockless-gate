@@ -24,9 +24,19 @@ public sealed class CollectStatistics(
     /// <summary>An attack can be millions of requests. All are counted, but only this many per host and minute are listed.</summary>
     public const int MaxBlockedPerMinute = 100;
 
+    /// <summary>Visitors can make up pages and referring sites, so only this many of each are counted per host and minute.</summary>
+    public const int MaxNamesPerMinute = 100;
+
+    /// <summary>How many pages and referring sites are kept per host for each hour and day that has ended.</summary>
+    public const int MaxNamesKept = 200;
+
+    /// <summary>Shorter than the totals, because no page shows more.</summary>
+    private static readonly TimeSpan VisitRetention = TimeSpan.FromDays(31);
+
     private static readonly TimeSpan Interval = TimeSpan.FromSeconds(10);
 
     private readonly Dictionary<(Guid Host, DateTimeOffset Minute), int> _listed = [];
+    private readonly Dictionary<(Guid Host, VisitKind Kind, DateTimeOffset Minute), HashSet<string>> _names = [];
     private readonly SemaphoreSlim _oneAtATime = new(1); // two readers at the same position would count lines twice
     private DateTimeOffset _nextCleanup;
 
@@ -84,13 +94,23 @@ public sealed class CollectStatistics(
 
         var routers = await RoutersAsync(db, ct);
         var totals = new Dictionary<BucketKey, long[]>();
+        var visits = new Dictionary<VisitKey, long>();
         var blocked = new List<BlockedRequest>();
         foreach (var raw in chunk.Lines)
             if (AccessLogLine.Parse(raw, routers) is { } line && line.At <= now.AddHours(1))
+            {
                 Add(line, now, totals, blocked);
+                if (line.View is { } view)
+                {
+                    AddVisit(line, VisitKind.Page, view.Page, now, visits);
+                    if (view.Referrer is { } referrer)
+                        AddVisit(line, VisitKind.Referrer, referrer, now, visits);
+                }
+            }
 
         await using var transaction = await db.Database.BeginTransactionAsync(ct);
         await SaveTotalsAsync(db, totals, ct);
+        await SaveVisitsAsync(db, visits, ct);
         db.BlockedRequests.AddRange(blocked);
         if (position is null)
             db.LogPosition.Add(position = new());
@@ -102,6 +122,8 @@ public sealed class CollectStatistics(
 
     private sealed record BucketKey(BucketSize Size, DateTimeOffset Start, Guid HostId, Outcome Outcome, string Country);
 
+    private sealed record VisitKey(BucketSize Size, DateTimeOffset Start, Guid HostId, VisitKind Kind, string Name);
+
     private static async Task<Dictionary<string, RouterInfo>> RoutersAsync(GateDbContext db, CancellationToken ct)
     {
         var hosts = await db.Hosts.AsNoTracking().Include(h => h.Routes).ToListAsync(ct);
@@ -112,13 +134,17 @@ public sealed class CollectStatistics(
             .ToDictionary(r => r.Name, r => r.Info);
     }
 
+    private static DateTimeOffset StartOf(DateTimeOffset at, TimeSpan length) => new(at.Ticks - at.Ticks % length.Ticks, TimeSpan.Zero);
+
+    private static TimeSpan VisitsKept(TimeSpan retention) => retention < VisitRetention ? retention : VisitRetention;
+
     private void Add(AccessLogLine line, DateTimeOffset now, Dictionary<BucketKey, long[]> totals, List<BlockedRequest> blocked)
     {
         foreach (var (size, length, retention) in Sizes)
         {
             if (line.At < now - retention)
                 continue;
-            var start = new DateTimeOffset(line.At.Ticks - line.At.Ticks % length.Ticks, TimeSpan.Zero);
+            var start = StartOf(line.At, length);
             var key = new BucketKey(size, start, line.HostId, line.Outcome, line.Country);
             if (!totals.TryGetValue(key, out var values))
                 totals[key] = values = new long[10]; // requests, bytes, eight response time columns
@@ -133,7 +159,7 @@ public sealed class CollectStatistics(
 
         if (!Outcomes.Blocked.Contains(line.Outcome) || line.At < now - BlockedRetention)
             return;
-        var minute = (line.HostId, new DateTimeOffset(line.At.Ticks - line.At.Ticks % TimeSpan.TicksPerMinute, TimeSpan.Zero));
+        var minute = (line.HostId, StartOf(line.At, TimeSpan.FromMinutes(1)));
         var listed = _listed.GetValueOrDefault(minute);
         if (listed >= MaxBlockedPerMinute)
             return;
@@ -145,6 +171,44 @@ public sealed class CollectStatistics(
             At = line.At, HostId = line.HostId, Outcome = line.Outcome, ClientIp = line.ClientIp, Country = line.Country,
             Method = line.Method, Path = line.Path,
         });
+    }
+
+    private void AddVisit(AccessLogLine line, VisitKind kind, string name, DateTimeOffset now, Dictionary<VisitKey, long> visits)
+    {
+        if (_names.Count > 1000)
+            _names.Clear();
+        var minute = (line.HostId, kind, StartOf(line.At, TimeSpan.FromMinutes(1)));
+        if (!_names.TryGetValue(minute, out var names))
+            _names[minute] = names = [];
+        if (!names.Contains(name) && names.Count >= MaxNamesPerMinute)
+            return;
+        names.Add(name);
+
+        foreach (var (size, length, retention) in Sizes)
+            if (line.At >= now - VisitsKept(retention))
+            {
+                var key = new VisitKey(size, StartOf(line.At, length), line.HostId, kind, name);
+                visits[key] = visits.GetValueOrDefault(key) + 1;
+            }
+    }
+
+    private static async Task SaveVisitsAsync(GateDbContext db, Dictionary<VisitKey, long> visits, CancellationToken ct)
+    {
+        if (visits.Count == 0)
+            return;
+
+        VisitKey[] keys = [.. visits.Keys];
+        int[] sizes = [.. keys.Select(k => (int)k.Size)], kinds = [.. keys.Select(k => (int)k.Kind)];
+        DateTimeOffset[] starts = [.. keys.Select(k => k.Start)];
+        Guid[] hosts = [.. keys.Select(k => k.HostId)];
+        string[] names = [.. keys.Select(k => k.Name)];
+        long[] views = [.. visits.Values];
+
+        await db.Database.ExecuteSqlAsync($"""
+            INSERT INTO "Visits" AS v ("Size", "Start", "HostId", "Kind", "Name", "Views")
+            SELECT * FROM unnest({sizes}, {starts}, {hosts}, {kinds}, {names}, {views})
+            ON CONFLICT ("Size", "Start", "HostId", "Kind", "Name") DO UPDATE SET "Views" = v."Views" + excluded."Views"
+            """, ct);
     }
 
     private static async Task SaveTotalsAsync(GateDbContext db, Dictionary<BucketKey, long[]> totals, CancellationToken ct)
@@ -174,9 +238,24 @@ public sealed class CollectStatistics(
     {
         await using var scope = scopes.CreateAsyncScope();
         var db = scope.ServiceProvider.GetRequiredService<GateDbContext>();
-        foreach (var (size, _, retention) in Sizes)
+        foreach (var (size, length, retention) in Sizes)
+        {
             await db.Traffic.Where(t => t.Size == size && t.Start < now - retention).ExecuteDeleteAsync(ct);
+            await db.Visits.Where(v => v.Size == size && v.Start < now - VisitsKept(retention)).ExecuteDeleteAsync(ct);
+            if (size != BucketSize.Minute)
+                await KeepMostViewedAsync(db, size, now - length, ct);
+        }
+
+        await db.Visits.Where(v => !db.Hosts.Any(h => h.Id == v.HostId)).ExecuteDeleteAsync(ct);
         await db.Traffic.Where(t => !db.Hosts.Any(h => h.Id == t.HostId)).ExecuteDeleteAsync(ct);
         await db.BlockedRequests.Where(b => b.At < now - BlockedRetention || !db.Hosts.Any(h => h.Id == b.HostId)).ExecuteDeleteAsync(ct);
     }
+
+    private static Task<int> KeepMostViewedAsync(GateDbContext db, BucketSize size, DateTimeOffset lastStart, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"""
+            DELETE FROM "Visits" v USING (
+                SELECT "Start", "HostId", "Kind", "Name", row_number() OVER (PARTITION BY "Start", "HostId", "Kind" ORDER BY "Views" DESC, "Name") AS place
+                FROM "Visits" WHERE "Size" = {(int)size} AND "Start" <= {lastStart}) r
+            WHERE r.place > {MaxNamesKept} AND v."Size" = {(int)size} AND v."Start" = r."Start" AND v."HostId" = r."HostId" AND v."Kind" = r."Kind" AND v."Name" = r."Name"
+            """, ct);
 }

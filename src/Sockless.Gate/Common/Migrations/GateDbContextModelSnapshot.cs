@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261219142836_PortConnection";
+    public override string LastMigrationId => "20261220074034_VisitStatistics";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -688,6 +688,33 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("HostId");
 
                 b.ToTable("Traffic");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.VisitBucket", b =>
+            {
+                b.Property<int>("Size")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("Start")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Name")
+                    .HasColumnType("text");
+
+                b.Property<long>("Views")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Size", "Start", "HostId", "Kind", "Name");
+
+                b.HasIndex("HostId");
+
+                b.ToTable("Visits");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserClaim<System.Guid>", b =>
