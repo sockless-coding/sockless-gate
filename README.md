@@ -3,7 +3,7 @@
 A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](https://www.crowdsec.net/). Add a site, choose who can reach it and which protection it gets, and pick its certificate, all from a LAN-only web page.
 
 - **Hosts and routes:** hostnames, aliases and path routes, each with its own backend. A host can also redirect to another address.
-- **Protection per host:** web application firewall, geo rules, LAN-only access, limits per visitor, security headers.
+- **Protection per host:** web application firewall, geo rules, LAN-only access, sign-in before the site, limits per visitor, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
 - **Bans:** who CrowdSec keeps out and why. Ban an address yourself, or lift a ban.
@@ -144,6 +144,20 @@ A host can limit how many requests each visitor makes, and a path route can have
 3. Choose the limit for a sign-in page.
 
 Refused requests are listed under **Blocked requests** as "Too many requests". Everyone behind one address, such as an office, shares a limit.
+
+## Sign-in before a site
+
+For apps without a good sign-in of their own. Visitors first sign in to a service that you run, such as [Authelia](https://www.authelia.com/) or [Authentik](https://goauthentik.io/). Its users have nothing to do with those of Sockless Gate.
+
+1. Set up the service and give it a host of its own in Sockless Gate, so that visitors can reach its sign-in page. Protect that page with a [limit per visitor](#limits-per-visitor).
+2. Under **Access policies**, choose **Sign-in services** and add it.
+3. Choose it on the hosts that need it.
+
+- **If the service is down**, nobody gets in to those hosts.
+- **Phone apps and APIs** usually can't show the sign-in page. Add a path route for them with **No sign-in before this path**.
+- **Authentik** needs such a path route for `/outpost.goauthentik.io` too, leading to Authentik, when it protects single applications.
+
+This was tested with a stand-in, not with Authelia or Authentik themselves.
 
 ## Maintenance
 

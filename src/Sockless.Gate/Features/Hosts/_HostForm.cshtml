@@ -63,6 +63,17 @@
             <p class="hint">Geo rules are managed under <a href="/policies">Access policies</a>.</p>
             <field-error for="Input.AccessPolicyId" />
         </div>
+        @if (Model.SignInServices.Count > 0)
+        {
+            <div class="field">
+                <label asp-for="Input.SignInServiceId">Sign-in before the site</label>
+                <select asp-for="Input.SignInServiceId" asp-items="Model.SignInServices">
+                    <option value="">None: the site has its own, or needs none</option>
+                </select>
+                <p class="hint">Visitors sign in there first. While that service is down, nobody gets in. Path routes can be left out.</p>
+                <field-error for="Input.SignInServiceId" />
+            </div>
+        }
         <div class="field">
             <label asp-for="Input.FirewallLevel">Firewall level</label>
             <select asp-for="Input.FirewallLevel">

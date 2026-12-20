@@ -52,14 +52,14 @@ public static class TraefikConfigGenerator
         foreach (var host in state.Hosts.Where(h => h.Enabled))
         {
             var hostRule = string.Join(" || ", host.Hostnames.Select(name => $"Host(`{name}`)"));
-            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.AccessPolicyId, host.RateLimit, strip: null);
+            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.AccessPolicyId, host.RateLimit, signIn: true, strip: null);
 
             foreach (var route in host.Routes)
             {
                 // A path must not match its neighbours: /api should cover /api and /api/x, but not /apix.
                 var path = route.PathPrefix;
                 AddRouter(route.RouterName(host), $"({hostRule}) && (Path(`{path}`) || PathPrefix(`{path}/`))", route.BackendUrl,
-                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.RateLimit ?? host.RateLimit, route.StripPrefix ? path : null);
+                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.RateLimit ?? host.RateLimit, !route.SkipSignIn, route.StripPrefix ? path : null);
             }
         }
 
@@ -69,7 +69,7 @@ public static class TraefikConfigGenerator
             middlewares,
             skipVerify ? new() { [InsecureTransport] = new(true) } : null));
 
-        void AddRouter(string name, string rule, string? backend, bool insecureBackend, ProxyHost host, Guid policyId, RateLimit limit, string? strip)
+        void AddRouter(string name, string rule, string? backend, bool insecureBackend, ProxyHost host, Guid policyId, RateLimit limit, bool signIn, string? strip)
         {
             List<string> chain = [];
             var policy = state.Policy(policyId) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing access policy.");
@@ -119,6 +119,23 @@ public static class TraefikConfigGenerator
 
             if (host.SecureHeaders) chain.Add(SecureHeaders);
             if (host.Compress) chain.Add(CompressName);
+            if (host.SignInServiceId is { } id)
+            {
+                // A path without sign-in needs the first part too: the backend believes these headers on every path.
+                var service = state.SignInService(id) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing sign-in service.");
+                if (service.ResponseHeaders.Count > 0)
+                {
+                    middlewares.TryAdd($"sign-in-{id:N}-clean", new(Headers: new(service.SpoofableHeaders().Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(h => h, _ => ""))));
+                    chain.Add($"sign-in-{id:N}-clean");
+                }
+
+                if (signIn)
+                {
+                    middlewares.TryAdd($"sign-in-{id:N}", new(ForwardAuth: new(service.Address, service.ResponseHeaders.Count == 0 ? null : [.. service.ResponseHeaders])));
+                    chain.Add($"sign-in-{id:N}");
+                }
+            }
+
             if (strip is not null)
             {
                 middlewares[$"{name}-strip"] = new(StripPrefix: new([strip]));

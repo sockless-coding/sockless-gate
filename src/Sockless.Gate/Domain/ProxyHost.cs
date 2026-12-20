@@ -27,6 +27,9 @@ public sealed class ProxyHost
     public bool Maintenance { get; set; }
 
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
+
+    /// <summary>Visitors sign in there first. Null means the site is open to everyone the access policy lets in.</summary>
+    public Guid? SignInServiceId { get; set; }
     public bool WafEnabled { get; set; } = true;
     public FirewallLevel FirewallLevel { get; set; }
 
@@ -52,7 +55,7 @@ public sealed class ProxyHost
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
+        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),
@@ -75,7 +78,10 @@ public sealed class HostRoute
     /// <summary>Null means the host's own limit applies. Either way the path counts by itself.</summary>
     public RateLimit? RateLimit { get; set; }
 
+    /// <summary>Leaves this path open on a host with a sign-in service, for example for an app's own API.</summary>
+    public bool SkipSignIn { get; set; }
+
     public string RouterName(ProxyHost host) => $"{host.RouterName}-{Id.ToString("N")[..8]}";
 
-    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString() };
+    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString(), SkipSignIn };
 }

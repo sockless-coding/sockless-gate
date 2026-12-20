@@ -6,7 +6,7 @@ Status: first milestone built, except that it has not yet run next to Nginx Prox
 
 A secure reverse proxy with automatic TLS for self-hosted systems, where WAF and country filtering are chosen per host, managed from a LAN-only app.
 
-Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes.
+Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes. Gate can put a sign-in service in front of an app, but doesn't manage its users.
 
 ## Decided
 
@@ -61,6 +61,7 @@ src/Sockless.Gate/
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
     Decisions/        list, add and lift bans
+    SignInServices/   services that visitors sign in to before a site
     FirewallRules/    rules of your own, handed to CrowdSec
     Issuers/          certificate issuers and DNS logins, handed to Traefik
     Services/         state and restart of Traefik and CrowdSec, and containers through Sockless Port
@@ -141,7 +142,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See visited pages | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
 | Assign existing policies to hosts | no | yes | yes |
-| Create or change policies and WAF settings | no | no | yes |
+| Create or change policies, sign-in services and WAF settings | no | no | yes |
 | See, add and lift bans | no | yes | yes |
 | See certificates and expiry | yes | yes | yes |
 | Assign certificates to hosts | no | yes | yes |
@@ -285,6 +286,16 @@ Traefik's `rateLimit`, chosen from three fixed sizes (`Domain/RateLimit`) per ho
 - An IPv6 visitor is a /64. A single address would be no limit at all, because one connection usually has that many.
 - The counts are in Traefik's memory, and start again when it restarts.
 
+### Sign-in before a site
+
+A host can ask visitors to sign in to a service such as Authelia or Authentik first, through Traefik's `forwardAuth`. Admins add services (`Features/SignInServices`); Operators choose one per host.
+
+- It comes after the WAF, so attacks don't reach the service uninspected. While the service is down, Traefik refuses everyone.
+- **Visitors must not be able to claim an identity.** The backend trusts headers such as `Remote-User`. Traefik replaces the exact name only, but many backends read `Remote_User` as the same header, so Gate removes every spelling first. That also happens on path routes without sign-in.
+- A service that is in use can't be deleted, because that would open its hosts.
+- Statistics count a refusal by the service as served. On a LAN-only router, a 403 from it counts as "Outside the LAN", because the log doesn't tell them apart.
+- Tested with a stand-in, not with Authelia or Authentik.
+
 ### Maintenance
 
 A host in maintenance shows a page to visitors from outside and stays open for the LAN.
@@ -355,10 +366,11 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance, access policy, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
-- **HostRoute**: path, backend URL, strip prefix, optional access policy and limit of its own
+- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance, access policy, sign-in service, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
+- **HostRoute**: path, backend URL, strip prefix, optional access policy and limit of its own, no sign-in
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
+- **SignInService**: name, address, response headers
 - **RuleException**: host, rule, path, description
 - **RoutingSettings**: one row with the defaults for all hosts, and the certificate choice for Gate's own address
 - **CertIssuer**: name, label, CA address, email, challenge, DNS provider, storage file

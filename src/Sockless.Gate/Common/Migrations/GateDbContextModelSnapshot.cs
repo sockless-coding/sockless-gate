@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220184309_Maintenance";
+    public override string LastMigrationId => "20261220184646_SignInServices";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -472,6 +472,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("SkipBackendTlsVerify")
                     .HasColumnType("boolean");
 
+                b.Property<bool>("SkipSignIn")
+                    .HasColumnType("boolean");
+
                 b.Property<bool>("StripPrefix")
                     .HasColumnType("boolean");
 
@@ -589,6 +592,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("SecureHeaders")
                     .HasColumnType("boolean");
 
+                b.Property<Guid?>("SignInServiceId")
+                    .HasColumnType("uuid");
+
                 b.Property<bool>("SkipBackendTlsVerify")
                     .HasColumnType("boolean");
 
@@ -600,6 +606,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AccessPolicyId");
 
                 b.HasIndex("CertificateId");
+
+                b.HasIndex("SignInServiceId");
 
                 b.ToTable("Hosts");
             });
@@ -663,6 +671,31 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("RuleExceptions");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.SignInService", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<List<string>>("ResponseHeaders")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("SignInServices");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.TrafficBucket", b =>
@@ -806,6 +839,11 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Gate.Domain.Certificate", null)
                     .WithMany()
                     .HasForeignKey("CertificateId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Sockless.Gate.Domain.SignInService", null)
+                    .WithMany()
+                    .HasForeignKey("SignInServiceId")
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

@@ -77,6 +77,36 @@ public sealed class SiteChecks(Stack stack)
     }
 
     [Fact]
+    public async Task A_sign_in_service_decides_who_gets_in()
+    {
+        var admin = await stack.AdminAsync();
+        async Task<string> ServiceAsync(string name, string address)
+        {
+            await admin.SubmitAsync($"{Stack.GateUrl}/sign-in-services/new", "Save service", new() { ["Input.Name"] = name, ["Input.Address"] = address, ["Input.ResponseHeaders"] = "Remote-User" });
+            return (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent == name).GetAttribute("value")!;
+        }
+
+        // The test site stands in for the service: it agrees to everything, or answers with the status it is asked for.
+        var refuses = await ServiceAsync("Refuses", "http://whoami/?status=401");
+        var agrees = await ServiceAsync("Agrees", "http://whoami/");
+        var host = await admin.AddHostAsync("closed.example.com", new() { ["Input.SignInServiceId"] = refuses });
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/routes/new", "Save route", new() { ["Input.PathPrefix"] = "/open", ["Input.SkipSignIn"] = "true" });
+        await admin.AddHostAsync("agreed.example.com", new() { ["Input.SignInServiceId"] = agrees });
+        await Stack.EventuallyAsync("the sites are served", async () =>
+            await admin.StatusAsync("https://closed.example.com/open") == 200 && await admin.StatusAsync("https://agreed.example.com/") == 200);
+        Assert.Equal(401, await admin.StatusAsync("https://closed.example.com/"));
+
+        // Nobody can claim to be signed in, whichever way the header is spelled.
+        foreach (var url in (string[])["https://agreed.example.com/", "https://closed.example.com/open"])
+        {
+            var seen = await stack.ComposeAsync("exec", "-T", "swede", "curl", "-sk", "--connect-to", "::traefik:",
+                "-H", "Remote-User: impostor", "-H", "Remote_User: impostor", "-H", "remote.user: impostor", "-H", "Other: visible", url);
+            Assert.Contains("visible", seen);
+            Assert.DoesNotContain("impostor", seen);
+        }
+    }
+
+    [Fact]
     public async Task Gate_itself_is_only_reachable_where_it_should_be()
     {
         var browser = stack.Browser();

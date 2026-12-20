@@ -26,6 +26,7 @@ public sealed class HostInput : IValidatableObject
     public bool Enabled { get; set; } = true;
     public bool Maintenance { get; set; }
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
+    public Guid? SignInServiceId { get; set; }
     public bool WafEnabled { get; set; } = true;
     [EnumDataType(typeof(FirewallLevel))]
     public FirewallLevel FirewallLevel { get; set; }
@@ -52,6 +53,7 @@ public sealed class HostInput : IValidatableObject
         Enabled = host.Enabled,
         Maintenance = host.Maintenance,
         AccessPolicyId = host.AccessPolicyId,
+        SignInServiceId = host.SignInServiceId,
         WafEnabled = host.WafEnabled,
         FirewallLevel = host.FirewallLevel,
         CrowdSecOutage = host.CrowdSecOutage,
@@ -87,6 +89,7 @@ public sealed class HostInput : IValidatableObject
         host.Enabled = Enabled;
         host.Maintenance = Maintenance;
         host.AccessPolicyId = AccessPolicyId;
+        host.SignInServiceId = SignInServiceId;
         host.WafEnabled = WafEnabled;
         host.FirewallLevel = FirewallLevel;
         host.CrowdSecOutage = CrowdSecOutage;
@@ -135,12 +138,15 @@ public sealed class HostInput : IValidatableObject
 public abstract class HostChoicesPage(GateDbContext db) : PageModel
 {
     public List<AccessPolicy> Policies { get; private set; } = [];
+    public List<SelectListItem> SignInServices { get; private set; } = [];
     public OutageAction DefaultOutage { get; private set; }
     public List<SelectListItem> CertificateChoices { get; } = [];
 
     protected async Task LoadChoicesAsync(CancellationToken ct)
     {
         Policies = await db.AccessPolicies.AsNoTracking().OrderBy(p => p.Name).ToListAsync(ct);
+
+        SignInServices = await db.SignInServices.OrderBy(s => s.Name).Select(s => new SelectListItem(s.Name, s.Id.ToString())).ToListAsync(ct);
 
         DefaultOutage = await db.Settings.Select(s => s.CrowdSecOutage).SingleAsync(ct);
 

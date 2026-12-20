@@ -21,6 +21,7 @@ public sealed class EditRouteModel(GateDbContext db, RoutingChange routing) : Pa
         public string BackendUrl { get; set; } = "";
         public bool SkipBackendTlsVerify { get; set; }
         public bool StripPrefix { get; set; }
+        public bool SkipSignIn { get; set; }
         public Guid? AccessPolicyId { get; set; }
         [EnumDataType(typeof(RateLimit))]
         public RateLimit? RateLimit { get; set; }
@@ -42,7 +43,7 @@ public sealed class EditRouteModel(GateDbContext db, RoutingChange routing) : Pa
             Input = new()
             {
                 PathPrefix = route.PathPrefix, BackendUrl = route.BackendUrl, SkipBackendTlsVerify = route.SkipBackendTlsVerify,
-                StripPrefix = route.StripPrefix, AccessPolicyId = route.AccessPolicyId, RateLimit = route.RateLimit,
+                StripPrefix = route.StripPrefix, SkipSignIn = route.SkipSignIn, AccessPolicyId = route.AccessPolicyId, RateLimit = route.RateLimit,
             };
         else
             Input.BackendUrl = Host.BackendUrl;
@@ -70,6 +71,7 @@ public sealed class EditRouteModel(GateDbContext db, RoutingChange routing) : Pa
             route.BackendUrl = HostInput.NormalizeBackend(Input.BackendUrl);
             route.SkipBackendTlsVerify = Input.SkipBackendTlsVerify;
             route.StripPrefix = Input.StripPrefix;
+            route.SkipSignIn = Input.SkipSignIn;
             route.AccessPolicyId = Input.AccessPolicyId;
             route.RateLimit = Input.RateLimit;
         }, ct);

@@ -50,6 +50,14 @@
                     <input asp-for="Input.SkipBackendTlsVerify" type="checkbox">
                     <label asp-for="Input.SkipBackendTlsVerify">Accept any backend certificate</label>
                 </div>
+                @if (Model.Host.SignInServiceId is not null)
+                {
+                    <div class="check">
+                        <input asp-for="Input.SkipSignIn" type="checkbox">
+                        <label asp-for="Input.SkipSignIn">No sign-in before this path</label>
+                        <p class="hint">Anyone the access policy lets in can open it. Needed for APIs and apps that can't show a sign-in page.</p>
+                    </div>
+                }
             </div>
         </div>
     </section>

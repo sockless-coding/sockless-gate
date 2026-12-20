@@ -102,6 +102,7 @@ services.AddRazorPages(pages =>
     pages.Conventions.AddPageRoute("/Hosts/EditRoute", "/hosts/{hostId:guid}/routes/new");
     pages.Conventions.AddPageRoute("/Policies/EditPolicy", "/policies/new");
     pages.Conventions.AddPageRoute("/Certificates/UploadCertificate", "/certificates/new");
+    pages.Conventions.AddPageRoute("/SignInServices/EditSignInService", "/sign-in-services/new");
     pages.Conventions.AddPageRoute("/Users/EditUser", "/users/new");
     pages.Conventions.AddPageRoute("/Issuers/EditIssuer", "/issuers/new");
     pages.Conventions.AddPageRoute("/FirewallRules/EditFirewallRule", "/firewall-rules/new");

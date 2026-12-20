@@ -37,6 +37,7 @@
             <dt>Redirects to</dt><dd><span class="mono">@host.RedirectTo</span>@(host.RedirectKeepsPath ? ", with the path" : "")@(host.RedirectPermanent ? ", permanently" : "")</dd>
         }
         <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
+        @if (Model.State.SignInService(host.SignInServiceId) is { } signIn) { <dt>Sign-in before the site</dt><dd>@signIn.Name</dd> }
         <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")</dd>
         @if (host.WafEnabled)
         {
@@ -93,7 +94,7 @@
                 <tr>
                     <td class="mono">@route.PathPrefix@if (route.StripPrefix) { <div class="secondary">prefix removed</div> }</td>
                     <td class="mono">@route.BackendUrl</td>
-                    <td>@(route.AccessPolicyId is { } id ? Model.State.Policy(id)!.Name : $"Same as host ({policy.Name})")@if (route.RateLimit is { } limit) { <div class="secondary">Limit: @limit.Label()</div> }</td>
+                    <td>@(route.AccessPolicyId is { } id ? Model.State.Policy(id)!.Name : $"Same as host ({policy.Name})")@if (route.SkipSignIn && host.SignInServiceId is not null) { <div class="secondary">No sign-in</div> }@if (route.RateLimit is { } limit) { <div class="secondary">Limit: @limit.Label()</div> }</td>
                     @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@host.Id/routes/@route.Id" aria-label="Edit route @route.PathPrefix">Edit</a></td> }
                 </tr>
             }

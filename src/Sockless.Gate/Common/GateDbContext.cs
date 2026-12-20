@@ -15,6 +15,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<Certificate> Certificates => Set<Certificate>();
     public DbSet<CertIssuer> Issuers => Set<CertIssuer>();
     public DbSet<FirewallRule> FirewallRules => Set<FirewallRule>();
+    public DbSet<SignInService> SignInServices => Set<SignInService>();
     public DbSet<PortConnection> PortConnections => Set<PortConnection>();
     public DbSet<DnsAccount> DnsAccounts => Set<DnsAccount>();
     public DbSet<RoutingSettings> Settings => Set<RoutingSettings>();
@@ -38,6 +39,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(h => h.FirewallLevel).HasConversion<string>().HasDefaultValue(FirewallLevel.Standard);
             e.Property(h => h.RateLimit).HasConversion<string>().HasDefaultValue(RateLimit.Off);
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<SignInService>().WithMany().HasForeignKey(h => h.SignInServiceId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(h => h.Exceptions).WithOne().HasForeignKey(x => x.HostId).OnDelete(DeleteBehavior.Cascade);
             e.HasMany(h => h.Routes).WithOne().HasForeignKey(r => r.HostId).OnDelete(DeleteBehavior.Cascade);
@@ -91,6 +93,11 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(c => c.Id).ValueGeneratedNever();
             e.HasIndex(c => c.Name).IsUnique();
         });
+        builder.Entity<SignInService>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.HasIndex(s => s.Name).IsUnique();
+        });
         builder.Entity<CertIssuer>(e =>
         {
             e.Property(i => i.Id).ValueGeneratedNever();
@@ -129,6 +136,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         Issuers = await Issuers.OrderBy(i => i.Label).ThenBy(i => i.Name).ToListAsync(ct),
         DnsAccounts = await DnsAccounts.OrderBy(a => a.Provider).ToListAsync(ct),
         FirewallRules = await FirewallRules.OrderBy(r => r.Name).ToListAsync(ct),
+        SignInServices = await SignInServices.OrderBy(s => s.Name).ToListAsync(ct),
     };
 
     /// <summary>

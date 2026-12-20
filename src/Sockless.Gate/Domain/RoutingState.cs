@@ -19,10 +19,12 @@ public sealed partial class RoutingState
     public List<CertIssuer> Issuers { get; init; } = [];
     public List<DnsAccount> DnsAccounts { get; init; } = [];
     public List<FirewallRule> FirewallRules { get; init; } = [];
+    public List<SignInService> SignInServices { get; init; } = [];
 
     public OutageAction CrowdSecOutage(ProxyHost host) => host.CrowdSecOutage ?? Settings.CrowdSecOutage;
 
     public AccessPolicy? Policy(Guid id) => Policies.Find(p => p.Id == id);
+    public SignInService? SignInService(Guid? id) => SignInServices.Find(s => s.Id == id);
     public Certificate? Certificate(Guid? id) => Certificates.Find(c => c.Id == id);
 
     /// <summary>Uploaded certificates that Traefik needs: those of enabled hosts and the one for Gate's own address.</summary>
@@ -69,6 +71,8 @@ public sealed partial class RoutingState
                 CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
             CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
             CheckCertificate(host, Add);
+            if (host.SignInServiceId is { } signIn && SignInService(signIn) is null)
+                Add(nameof(host.SignInServiceId), "The sign-in service no longer exists.");
             if (host.Maintenance && Policy(host.AccessPolicyId)?.Kind == AccessKind.LanOnly)
                 Add(nameof(host.Maintenance), "A LAN-only host can't show a maintenance page, because the local network always gets through. Turn the host off instead.");
 
@@ -113,6 +117,18 @@ public sealed partial class RoutingState
                 violations.Add(new(null, nameof(policy.AllowedRanges), problem));
             if (policy.AllowedRanges.Count > AddressRange.MaxPerPolicy)
                 violations.Add(new(null, nameof(policy.AllowedRanges), $"A policy can have at most {AddressRange.MaxPerPolicy} address ranges."));
+        }
+
+        foreach (var service in SignInServices)
+        {
+            if (!Uri.TryCreate(service.Address, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo != "" || uri.Fragment != "" || uri.Host == "")
+                violations.Add(new(null, nameof(service.Address), "Enter the address as http://name:port/path or https://name/path."));
+            else if (IsOurOwn(uri, limits))
+                violations.Add(new(null, nameof(service.Address), $"'{uri.Host}' is part of the proxy itself."));
+            foreach (var header in service.ResponseHeaders.Where(h => !Domain.SignInService.IsAllowedHeader(h)))
+                violations.Add(new(null, nameof(service.ResponseHeaders), $"'{header}' can't be used. Write names like Remote-User, with letters, digits and '-'."));
+            if (service.ResponseHeaders.Count > Domain.SignInService.MaxHeaders)
+                violations.Add(new(null, nameof(service.ResponseHeaders), $"There can be at most {Domain.SignInService.MaxHeaders} headers."));
         }
 
         foreach (var issuer in Issuers)
@@ -207,10 +223,13 @@ public sealed partial class RoutingState
         }
 
         // Publishing Gate, Traefik or CrowdSec through a generated route would expose the control plane.
-        if (limits.ReservedBackends.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) || uri.IsLoopback ||
-            (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any))))
+        if (IsOurOwn(uri, limits))
             add($"'{uri.Host}' is part of the proxy itself and cannot be a backend.");
     }
+
+    private static bool IsOurOwn(Uri uri, RoutingLimits limits) =>
+        limits.ReservedBackends.Contains(uri.Host, StringComparer.OrdinalIgnoreCase) || uri.IsLoopback ||
+        (IPAddress.TryParse(uri.Host.Trim('[', ']'), out var ip) && (ip.Equals(IPAddress.Any) || ip.Equals(IPAddress.IPv6Any)));
 
     [GeneratedRegex(@"^(?=.*[a-z])([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\z")]
     private static partial Regex HostnamePattern();
