@@ -85,6 +85,7 @@ th.number { text-align: right; }
 .chart { position: relative; height: 14rem; }
 .ranking th, .ranking td { padding: var(--sl-space-sm) 0; }
 .ranking th { background: none; }
+.ranking td:first-child { overflow-wrap: anywhere; }
 .bar { display: block; width: 100%; height: 4px; margin-top: var(--sl-space-xs); fill: var(--sl-accent); }
 .filters { display: flex; flex-wrap: wrap; align-items: end; gap: var(--sl-space-md); }
 .filters .field { min-width: 12rem; }

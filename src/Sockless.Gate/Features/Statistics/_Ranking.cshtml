@@ -11,7 +11,7 @@
     {
         var max = Model.Rows.Max(r => r.Count);
         <table class="ranking">
-            <thead><tr><th>@Model.Column</th><th class="number">Requests</th></tr></thead>
+            <thead><tr><th>@Model.Column</th><th class="number">@Model.Unit</th></tr></thead>
             <tbody>
             @foreach (var row in Model.Rows)
             {

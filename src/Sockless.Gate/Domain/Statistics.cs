@@ -53,6 +53,27 @@ public sealed class TrafficBucket
     public long Time8 { get; init; }
 }
 
+/// <summary>What a count of page views is about. Stored as a number, so values must not be renumbered.</summary>
+public enum VisitKind
+{
+    /// <summary>The path of the page, without anything that looks like a secret.</summary>
+    Page = 0,
+
+    /// <summary>The site a visitor came from. Empty when the browser didn't say.</summary>
+    Referrer = 1,
+}
+
+/// <summary>Page views for one period, host, and page or referring site.</summary>
+public sealed class VisitBucket
+{
+    public BucketSize Size { get; init; }
+    public DateTimeOffset Start { get; init; }
+    public Guid HostId { get; init; }
+    public VisitKind Kind { get; init; }
+    public string Name { get; init; } = "";
+    public long Views { get; init; }
+}
+
 /// <summary>One refused request. The client address is personal data, so these are kept briefly.</summary>
 public sealed class BlockedRequest
 {

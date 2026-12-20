@@ -8,12 +8,17 @@ namespace Sockless.Gate.Features.Statistics;
 /// <summary>The host behind a router, and which access policy applies there.</summary>
 public sealed record RouterInfo(Guid HostId, AccessKind Access);
 
+/// <param name="Page">The path, with parts that look like a secret replaced.</param>
+/// <param name="Referrer">The site the visitor came from, empty when unknown, or null when it was this same site.</param>
+public sealed record PageView(string Page, string? Referrer);
+
 /// <summary>
 /// One line of Traefik's JSON access log, reduced to what statistics need. Everything in it can come from a visitor,
 /// so headers are only believed where our own middleware must have set them.
 /// </summary>
 public sealed record AccessLogLine(
-    DateTimeOffset At, Guid HostId, Outcome Outcome, string Country, long Bytes, double? Milliseconds, string ClientIp, string Method, string Path)
+    DateTimeOffset At, Guid HostId, Outcome Outcome, string Country, long Bytes, double? Milliseconds, string ClientIp, string Method, string Path,
+    PageView? View)
 {
     /// <summary>The status the bouncer gives banned visitors (remediationStatusCode in middlewares.yml).</summary>
     public const int BannedStatus = 429;
@@ -33,11 +38,13 @@ public sealed record AccessLogLine(
                 return null;
 
             var status = Number(line, "DownstreamStatus");
-            return new(at.ToUniversalTime(), router.HostId, OutcomeOf(line, router, status), CountryOf(line, router),
+            var outcome = OutcomeOf(line, router, status);
+            return new(at.ToUniversalTime(), router.HostId, outcome, CountryOf(line, router),
                 Math.Max(0, Number(line, "DownstreamContentSize")),
                 // A WebSocket's duration is how long it stayed open, not a response time.
                 status == 101 ? null : Number(line, "Duration") / 1_000_000.0,
-                ClientIpOf(line), Clean(Text(line, "RequestMethod"), 16), PathOf(line));
+                ClientIpOf(line), Clean(Text(line, "RequestMethod"), 16), PathOf(line),
+                outcome == Outcome.Served ? ViewOf(line, status) : null);
         }
         catch (Exception e) when (e is JsonException or InvalidOperationException or FormatException)
         {
@@ -70,6 +77,45 @@ public sealed record AccessLogLine(
         var country = router.Access == AccessKind.LanOnly ? "" : Text(line, "request_X-Ipcountry");
         return country == "PRIVATE" ? "LAN" : CountryCodes.IsKnown(country) ? country : "";
     }
+
+    /// <summary>
+    /// Browsers mark the request for a page itself, which leaves out images, scripts, calls by the page and most bots.
+    /// Redirects don't count, because the page they lead to does.
+    /// </summary>
+    private static PageView? ViewOf(JsonElement line, long status) =>
+        status is (>= 200 and < 300) or 304 && Text(line, "RequestMethod") == "GET" && Text(line, "request_Sec-Fetch-Dest") == "document"
+            ? new(WithoutSecrets(PathOf(line)), ReferrerOf(line)) : null;
+
+    /// <summary>Only the name of the site, because the rest of the address can contain anything.</summary>
+    private static string? ReferrerOf(JsonElement line)
+    {
+        if (!Uri.TryCreate(Text(line, "request_Referer"), UriKind.Absolute, out var uri) ||
+            uri.Scheme is not ("http" or "https") || uri.Host is not { Length: > 0 and <= 253 })
+            return "";
+        var site = WithoutWww(Clean(uri.Host, 253));
+        return site == WithoutWww(Text(line, "RequestHost")) ? null : site;
+    }
+
+    private static string WithoutWww(string host)
+    {
+        host = host.ToLowerInvariant();
+        return host.StartsWith("www.", StringComparison.Ordinal) ? host[4..] : host;
+    }
+
+    /// <summary>
+    /// Share links and password resets often carry their key in the path. Parts that look random are replaced, which also
+    /// puts pages that only differ by such a key together. It is a guess, so only some roles may see pages.
+    /// </summary>
+    internal static string WithoutSecrets(string path) =>
+        string.Join('/', path.Split('/').Select(part => LooksRandom(Uri.UnescapeDataString(part)) ? "…" : part));
+
+    private static bool LooksRandom(string part) =>
+        Guid.TryParse(part, out _) || part.Split('-', '_', '.', '~', '=', ':', ' ', '+').Any(word =>
+        {
+            int digits = word.Count(char.IsAsciiDigit), upper = word.Count(char.IsAsciiLetterUpper), lower = word.Count(char.IsAsciiLetterLower);
+            return word.Length >= 32 || (word.Length >= 10 &&
+                (digits == word.Length || (digits > 0 && upper + lower > 0) || (lower > 0 && upper * 10 >= word.Length * 3)));
+        });
 
     private static string ClientIpOf(JsonElement line)
     {

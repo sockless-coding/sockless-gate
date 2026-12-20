@@ -133,6 +133,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 |---|---|---|---|
 | See hosts, status and statistics | yes | yes | yes |
 | See client IPs in blocked requests | no | yes | yes |
+| See visited pages | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
 | Assign existing policies to hosts | no | yes | yes |
 | Create or change policies and WAF settings | no | no | yes |
@@ -237,9 +238,17 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 4. Blocked requests are also stored one by one, at most 100 per host and minute, so an attack can't fill the database. The totals count all of them.
 5. Pages read the totals, never the log. The tables have no foreign keys to hosts, so statistics can't hold up a routing change.
 
-**Pages:** `/overview` for all hosts, `/overview/{host}` for one, `/blocked` for single requests. Each has requests and blocks over time, reasons, countries, errors and response times, for 24 hours, 7 days or 30 days. Charts have one series each in the accent colour: the theme's first two series colours look the same to colour-blind readers.
+**Page views** (`Visits`) are counted in the same way, per page and per referring site.
 
-**Retention:** minutes 48 hours, hours 31 days, days 1 year, single blocked requests 14 days. Everything about a deleted host goes within the hour.
+- A page view is a served `GET` with `Sec-Fetch-Dest: document`, which browsers send for the page itself. That leaves out images, scripts, API calls and most bots. Redirects and error pages don't count.
+- Only the name of the referring site is stored, without `www.`, and nothing when it is the same site. Visitors can make it up, so it is shown as text and never as a link.
+- Share links and password resets can carry a key in the path. Parts that look random are stored as `…`. That is a guess, so only Operators and Admins see pages.
+- Visitors can also make up pages. At most 100 pages and 100 sites count per host and minute, and 200 of each are kept for every hour and day that has ended.
+- It needs `Sec-Fetch-Dest` and `Referer` in the access log. Installations from before this add them to `traefik.yml` by hand.
+
+**Pages:** `/overview` for all hosts, `/overview/{host}` for one, `/blocked` for single requests. Each has requests and blocks over time, reasons, countries, referring sites, visited pages, errors and response times, for 24 hours, 7 days or 30 days. Charts have one series each in the accent colour: the theme's first two series colours look the same to colour-blind readers.
+
+**Retention:** minutes 48 hours, hours 31 days, days 1 year, page views at most 31 days, single blocked requests 14 days. Everything about a deleted host goes within the hour.
 
 **Privacy:** client addresses are only in the blocked requests and only shown to Operators and Admins. The query string is dropped, because it can contain tokens. The access log itself holds every address, for at most two days.
 
@@ -318,6 +327,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **PortConnection**: address and encrypted token of Sockless Port
 - **User**: identity, role, enabled
 - **TrafficBucket**: size, start, host, outcome, country, requests, bytes, response times in eight columns
+- **VisitBucket**: size, start, host, page or referring site, views
 - **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
 - **AuditEntry**: who changed what, when, before and after

@@ -125,6 +125,22 @@ public sealed class StatisticsQuery(GateDbContext db, StatisticsPeriod period, D
                 .Select(g => new { g.Key, Count = g.Sum(t => t.Requests) }).OrderByDescending(r => r.Count).Take(8).ToListAsync(ct))
             .Select(r => new NamedCount(CountryName(r.Key), r.Count))];
 
+    private IQueryable<VisitBucket> Visits(VisitKind kind) => db.Visits.AsNoTracking()
+        .Where(v => v.Kind == kind && v.Size == period.Size && v.Start >= _from && (hostId == null || v.HostId == hostId));
+
+    /// <summary>Only call this for users who may see visited pages.</summary>
+    public async Task<List<NamedCount>> PagesAsync(CancellationToken ct) =>
+        [.. (await Visits(VisitKind.Page).Join(db.Hosts, v => v.HostId, h => h.Id, (v, h) => new { Host = h.Name, v.Name, v.Views })
+                .GroupBy(v => new { v.Host, v.Name }).Select(g => new { g.Key.Host, g.Key.Name, Count = g.Sum(v => v.Views) })
+                .OrderByDescending(r => r.Count).ThenBy(r => r.Host).ThenBy(r => r.Name).Take(15).ToListAsync(ct))
+            .Select(r => new NamedCount(hostId is null ? $"{r.Host}: {r.Name}" : r.Name, r.Count))];
+
+    public async Task<List<NamedCount>> ReferrersAsync(CancellationToken ct) =>
+        [.. (await Visits(VisitKind.Referrer).Where(v => db.Hosts.Any(h => h.Id == v.HostId))
+                .GroupBy(v => v.Name).Select(g => new { g.Key, Count = g.Sum(v => v.Views) })
+                .OrderByDescending(r => r.Count).ThenBy(r => r.Key).Take(15).ToListAsync(ct))
+            .Select(r => new NamedCount(r.Key == "" ? "Direct or unknown" : r.Key, r.Count))];
+
     /// <summary>Only call this for users who may see client addresses.</summary>
     public async Task<List<NamedCount>> AddressesAsync(CancellationToken ct) =>
         [.. (await db.BlockedRequests.AsNoTracking()

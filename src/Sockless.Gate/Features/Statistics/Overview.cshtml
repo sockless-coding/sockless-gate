@@ -88,6 +88,11 @@ else
         </div>
     }
     <div class="rankings">
+        @if (Model.Pages is { } pages)
+        {
+            <partial name="_Ranking" model='new Ranking("Most visited pages", "Page", "No page views recorded.", pages, "Views")' />
+        }
+        <partial name="_Ranking" model='new Ranking("Where visitors came from", "Site", "No visits from elsewhere recorded.", Model.Referrers, "Views")' />
         <partial name="_Ranking" model='new Ranking("Blocked by", "Reason", "Nothing was blocked.", Model.Reasons)' />
         <partial name="_Ranking" model='new Ranking("Blocked countries", "Country", "No blocked requests with a known country.", Model.BlockedCountries)' />
         @if (Model.Addresses is { } addresses)
@@ -96,6 +101,11 @@ else
         }
         <partial name="_Ranking" model='new Ranking("All requests by country", "Country", "No requests with a known country.", Model.Countries)' />
     </div>
+    <p class="secondary small">
+        Page views are pages opened in a browser, without images, scripts and refused requests. Moving around within a site doesn't count as coming from somewhere.
+        @if (Model.Pages is not null) { <text>Parts of an address that look like a key are shown as "…".</text> }
+        @if (Model.Referrers.Count == 0) { <text>If page views stay empty after an update, Traefik's log settings need two more lines: see "Update" in Sockless Gate's README.</text> }
+    </p>
     <p class="secondary small">
         Response times are estimates. "Banned address" also counts visitors refused because CrowdSec was down.
         @if (Model.Addresses is not null) { <text>Addresses are kept for @CollectStatistics.BlockedRetention.Days days, and come from the blocked requests that are listed one by one: at most @CollectStatistics.MaxBlockedPerMinute per host and minute.</text> }

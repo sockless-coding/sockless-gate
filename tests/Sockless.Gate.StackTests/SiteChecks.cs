@@ -81,6 +81,28 @@ public sealed class SiteChecks(Stack stack)
     }
 }
 
+public sealed class StatisticsChecks(Stack stack)
+{
+    [Fact]
+    public async Task Page_views_are_counted_with_where_they_came_from()
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("visits.example.com");
+        await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://visits.example.com/") == 200);
+        Assert.Equal(200, await admin.StatusAsync("https://visits.example.com/handbook?key=s3cret",
+            ("Sec-Fetch-Dest", "document"), ("Referer", "https://search.example.net/?q=s3cret")));
+        Assert.Equal(200, await admin.StatusAsync("https://visits.example.com/picture", ("Sec-Fetch-Dest", "image")));
+
+        await Stack.EventuallyAsync("the overview shows the page view", async () =>
+        {
+            var page = (await admin.GateAsync(host.Replace("/hosts/", "/overview/"))).Text;
+            Assert.DoesNotContain("/picture", page);
+            Assert.DoesNotContain("s3cret", page);
+            return page.Contains("/handbook") && page.Contains("search.example.net");
+        });
+    }
+}
+
 public sealed class FirewallChecks(Stack stack)
 {
     [Fact]

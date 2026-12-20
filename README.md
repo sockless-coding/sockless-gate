@@ -168,6 +168,7 @@ docker compose up -d
 ```
 
 - **The checkout** brings the matching Traefik and CrowdSec files. Git keeps your own edits, and stops if a release changed the same file.
+- **Your `traefik/traefik.yml`** isn't touched. For visited pages and referring sites in the statistics, an installation from before they were added needs two more lines under `accessLog`, `fields`, `headers`, `names`, as in `traefik.example.yml`: `Sec-Fetch-Dest: keep` and `Referer: keep`. Then run `docker compose restart traefik`.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 
@@ -185,7 +186,7 @@ docker compose up -d
 - **If CrowdSec is down**, hosts with the firewall block visitors by default. Change that for all hosts under Settings, or for one host on its own page.
 - **Restart Traefik only while Sockless Gate is running.** Traefik keeps its routes when Sockless Gate stops, but not through a restart of its own.
 
-- **Visitors' addresses** are in Traefik's access log for at most two days, and in the list of blocked requests for 14 days.
+- **Visitors' addresses** are in Traefik's access log for at most two days, and in the list of blocked requests for 14 days. The log also holds full request addresses and the address of the page a visitor came from. Visited pages and referring sites are counted without visitors' addresses, for 31 days.
 
 ## Develop
 

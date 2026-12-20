@@ -8,7 +8,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Statistics;
 
 /// <summary>A ranked list on the overview, with a bar per row.</summary>
-public sealed record Ranking(string Title, string Column, string Empty, List<NamedCount> Rows);
+public sealed record Ranking(string Title, string Column, string Empty, List<NamedCount> Rows, string Unit = "Requests");
 
 /// <summary>Recent refused requests, one by one. The client address is only loaded for users who may see it.</summary>
 [Authorize(Capabilities.View)]

@@ -11,6 +11,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Certificates: ACME through Traefik, and uploaded PFX or PEM files
 - Firewall level per host (Standard, Strict, Strict for Nextcloud), exceptions for single rules, and what to do while CrowdSec is down
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
+- Most visited pages and where visitors came from, on the overview and per host. An existing installation needs two more lines in `traefik.yml` for it (see Update in the README)
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Backup and restore scripts
 - `deploy/init.sh`: makes the passwords and keys of a new installation and writes them to the three files that need them. Tested with Git Bash on Windows and in a Debian container, not yet on a real server
