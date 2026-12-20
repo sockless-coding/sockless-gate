@@ -1,0 +1,18 @@
+# Lets Sockless Gate send alerts to a webhook or a mail server. To use it, add this line to .env (with the other extra
+# files you use in between):
+#
+#   COMPOSE_FILE=compose.yaml:compose.alerts.yaml
+#
+# Where they go is set in Sockless Gate. See "Alerts" in README.md.
+services:
+  gate:
+    environment:
+      # The second directory is for the certificate of a company CA, if the receiver uses one.
+      SSL_CERT_DIR: /etc/ssl/certs:/extra-ca
+    volumes:
+      - ./secrets/ca:/extra-ca:ro
+    networks: [outbound]
+
+networks:
+  # Nothing else is on this network, and Gate publishes no ports.
+  outbound: {}

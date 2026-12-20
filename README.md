@@ -6,6 +6,7 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 - **Protection per host:** web application firewall, geo rules, LAN-only access, sign-in before the site, limits per visitor, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
+- **Alerts** by webhook or email, for example when a certificate isn't renewed or CrowdSec is down.
 - **Bans:** who CrowdSec keeps out and why. Ban an address yourself, or lift a ban.
 - **Your own firewall rules**, on top of the built-in ones.
 - **Roles and audit log:** Viewer, Operator and Admin, and a record of every change. Admins can undo one.
@@ -164,6 +165,19 @@ This was tested with a stand-in, not with Authelia or Authentik themselves.
 While you work on a site, turn on **Maintenance** for its host. Visitors from outside then get a page that says it is back soon, with the status 503, which search engines understand. The local network still reaches the site.
 
 To change the page, edit `deploy/pages/maintenance.html`. It works at once, without a restart.
+
+## Alerts
+
+Sockless Gate can tell you when something is wrong: a certificate that expires or doesn't arrive, Traefik or CrowdSec being down, a site with many errors, or an unusual number of blocked requests. You get one message when a problem has lasted for a while, and one when it is solved.
+
+1. In `.env`, add `COMPOSE_FILE=compose.yaml:compose.alerts.yaml`, with any other extra files in between. This gives Gate's container outgoing network access, which it doesn't have otherwise.
+2. If the receiver's certificate comes from a company CA, put the CA certificate (PEM) in `secrets/ca/`.
+3. Run `docker compose up -d`.
+4. In Sockless Gate, choose **Alerts** and enter a webhook, a mail server or both. Then send a test message.
+
+Without this, the same page still shows what is wrong. Messages name your sites, but never contain visitors' addresses.
+
+**If Sockless Gate or the whole server is down, it can't tell you.** Let something outside check one of your sites.
 
 ## Update and restart from Sockless Gate
 

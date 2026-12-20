@@ -14,6 +14,12 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
 - Most visited pages and where visitors came from, on the overview and per host. An existing installation needs two more lines in `traefik.yml` for it (see Update in the README)
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
+- Hosts that redirect to another address, also imported from Nginx Proxy Manager
+- Limits per visitor, for a host or one path such as a sign-in page
+- A maintenance page for visitors from outside, while the LAN still reaches the site. It comes from a new container, `pages`
+- Sign-in before a site, through a service such as Authelia or Authentik
+- Undoing a change to a host, access policy, sign-in service or firewall rule from the audit log
+- Alerts by webhook or email, and a page that shows what is wrong now
 - Backup and restore scripts
 - `deploy/init.sh`: makes the passwords and keys of a new installation and writes them to the three files that need them. Tested with Git Bash on Windows and in a Debian container, not yet on a real server
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
@@ -41,6 +47,8 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 8. The release workflow, which can only run once it is on `main`. The checks of the whole stack have never run on Linux
 9. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
 10. Updating the containers through Sockless Port. Both sides were tested, Port's API with a real Docker engine, but not yet with each other
+11. Sign-in before a site with Authelia or Authentik themselves. It was tested with a stand-in that agrees or refuses
+12. Alerts to the real Slack, Discord and ntfy, and through a mail server with TLS and a login. Each was tested against a stand-in, and email only without encryption
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 

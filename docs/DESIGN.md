@@ -57,6 +57,7 @@ src/Sockless.Gate/
     TraefikConfig/    GetConfig (polled by Traefik), generation, final check
     Users/            users and roles
     Auth/             setup, sign in, sign out, change password
+    Alerts/           finding problems and telling about them
     Audit/            audit log, undoing a change
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
@@ -65,7 +66,7 @@ src/Sockless.Gate/
     FirewallRules/    rules of your own, handed to CrowdSec
     Issuers/          certificate issuers and DNS logins, handed to Traefik
     Services/         state and restart of Traefik and CrowdSec, and containers through Sockless Port
-  Integrations/       Traefik API client, CrowdSec LAPI client, Active Directory client, Sockless Port client
+  Integrations/       Traefik API client, CrowdSec LAPI client, Active Directory client, Sockless Port client, webhook and email
   Domain/             entities and rules shared by slices
   Common/             database, options, sign-in, layout, RoutingChange
 tests/Sockless.Gate.Tests/        the app alone, with a throwaway database
@@ -151,6 +152,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | Make firewall rules | no | no | yes |
 | Set up certificate issuers and DNS logins | no | no | yes |
 | Restart Traefik, reload CrowdSec, update containers | no | no | yes |
+| See alerts and choose who gets them | no | no | yes |
 | Change general settings | no | no | yes |
 | Manage users and roles | no | no | yes |
 | Read the audit log, and undo changes | no | no | yes |
@@ -237,7 +239,7 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 | Country | No origin status, 403, `request_X-Geoblock-Decision` starts with `block:`, and the router has a geo policy |
 | Firewall | No origin status and `downstream_X-Gate-Remediation` is set |
 | Banned address | The same, with status 429. Also covers visitors refused because CrowdSec was down; the plugin doesn't tell these apart |
-| Maintenance | Status 503 on a host in maintenance. Traefik logs it like an answer of the backend |
+| Maintenance | `ServiceName` is `maintenance@file`. Otherwise Traefik logs the page like an error of the backend |
 | Outside the LAN | No origin status, 403, and the router is LAN-only |
 | Too many requests | No origin status, 429, no `downstream_X-Gate-Remediation`, and the router has a limit |
 
@@ -268,6 +270,28 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 **Privacy:** client addresses are only in the blocked requests and only shown to Operators and Admins. The query string is dropped, because it can contain tokens. The access log itself holds every address, for at most two days.
 
 **Log rotation:** `traefik/rotate.sh` runs inside Traefik's container, daily or at 100 MB, and keeps one old file. It tells Traefik to open a new file with `USR1`. A separate helper container was tried and didn't come back after Traefik restarted. If Gate is off for longer than one rotation, the requests of the missed file aren't counted.
+
+### Alerts
+
+A worker (`Features/Alerts`) looks for problems every minute and sends a webhook or an email. Sending is optional, through `deploy/compose.alerts.yaml`, which adds an outgoing network; the page shows the problems in any case.
+
+| Problem | When |
+|---|---|
+| Uploaded certificate | 30 days before it expires, again at 7 days, and when it has expired |
+| Automatic certificate | Less than a tenth of its lifetime left, which means that renewing failed for a while. Or none at all for 30 minutes |
+| CrowdSec, Traefik, or a route that Traefik doesn't serve | Lasted 3 minutes |
+| Config refused by the final check | Lasted a minute |
+| Errors | At least 20 in 10 minutes, and a quarter of what wasn't refused |
+| Blocked requests | At least 300 in 10 minutes, and 10 times as many as usual in the last 7 days |
+| Statistics stopped | Lasted 10 minutes |
+
+- **One message when it starts and one when it is solved.** It is solved when it stayed away for 10 minutes, so a problem that comes and goes is one problem. Open ones are in the database, so a restart doesn't repeat them. What can't be checked, such as routes while Traefik is down, stays as it was.
+- A message that reaches neither receiver is sent again every minute. When one of two gets it, it isn't repeated for the other; the page says what went wrong.
+- **Messages never contain visitors' addresses**, because they leave the server.
+- The address of a webhook is a secret, so it is encrypted, never shown, and left out of the log. A saved mail password is only sent to the server it was entered for, and never unencrypted.
+- Other slices report problems of their own on `Common/ProblemBoard`.
+- Gate can't report its own outage. `README.md` says so.
+- Email uses MailKit (MIT). .NET's own mail client can't use TLS from the start, and Microsoft advises against it.
 
 ### Bans and firewall rules
 
@@ -392,6 +416,8 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **VisitBucket**: size, start, host, page or referring site, views
 - **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
+- **Alert**: what it is about, title, message, since when, when it was sent
+- **AlertSettings**: webhook (encrypted), mail server and login, which kinds
 - **AuditEntry**: who changed what, when, before and after
 
 Generate one geo middleware per distinct policy, not per host, so identical policies share an instance. The country lookup is one shared middleware in the file provider (`geo-enrich@file`); the generated ones only block (`mode: block`) and always follow it.
@@ -442,7 +468,7 @@ Validation before a config is served: unique hostnames, valid backend URLs, know
 
 Steps 2 to 6 are done, apart from the open points of the spike. Step 1 ran with test hosts only.
 
-Second milestone: statistics collection and overview, and a list of CrowdSec bans. Both are done. So is managing Traefik and CrowdSec from the UI, which came after that.
+Second milestone: statistics collection and overview, and a list of CrowdSec bans. Both are done. So is what came after that: managing Traefik and CrowdSec from the UI, redirects, limits per visitor, maintenance, sign-in before a site, undoing changes and alerts.
 
 ## Traefik and CrowdSec reference
 

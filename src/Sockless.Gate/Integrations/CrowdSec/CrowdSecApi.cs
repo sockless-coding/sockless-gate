@@ -25,6 +25,20 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
 
     public bool IsConfigured => options.Value.CrowdSecPassword != "";
 
+    /// <summary>Whether CrowdSec answers at all. Needs no login.</summary>
+    public async Task<bool> IsUpAsync(CancellationToken ct)
+    {
+        try
+        {
+            using var response = await http.GetAsync("health", ct);
+            return response.IsSuccessStatusCode;
+        }
+        catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            return false;
+        }
+    }
+
     /// <summary>Bans decided here. The community blocklist, with thousands of addresses, is left out.</summary>
     public async Task<List<Ban>?> GetBansAsync(CancellationToken ct)
     {

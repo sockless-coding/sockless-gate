@@ -86,8 +86,9 @@ public sealed class SiteChecks(Stack stack)
             return (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent == name).GetAttribute("value")!;
         }
 
-        // The test site stands in for the service: it agrees to everything, or answers with the status it is asked for.
-        var refuses = await ServiceAsync("Refuses", "http://whoami/?status=401");
+        // The test site stands in for the service. It agrees to everything, except at /health, which answers with the status it is given.
+        await stack.ComposeAsync("exec", "-T", "traefik", "wget", "-q", "-O-", "--post-data", "401", "http://whoami/health");
+        var refuses = await ServiceAsync("Refuses", "http://whoami/health");
         var agrees = await ServiceAsync("Agrees", "http://whoami/");
         var host = await admin.AddHostAsync("closed.example.com", new() { ["Input.SignInServiceId"] = refuses });
         await admin.SubmitAsync($"{Stack.GateUrl}{host}/routes/new", "Save route", new() { ["Input.PathPrefix"] = "/open", ["Input.SkipSignIn"] = "true" });

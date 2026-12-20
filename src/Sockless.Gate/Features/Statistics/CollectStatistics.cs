@@ -10,7 +10,7 @@ namespace Sockless.Gate.Features.Statistics;
 /// nothing is counted twice or lost across a restart. Failures only cost statistics: routing doesn't depend on this.
 /// </summary>
 public sealed class CollectStatistics(
-    IServiceScopeFactory scopes, DatabaseStartup database, IOptions<GateOptions> options, ILogger<CollectStatistics> logger) : BackgroundService
+    IServiceScopeFactory scopes, DatabaseStartup database, IOptions<GateOptions> options, ProblemBoard board, ILogger<CollectStatistics> logger) : BackgroundService
 {
     public static readonly TimeSpan BlockedRetention = TimeSpan.FromDays(14);
 
@@ -41,7 +41,7 @@ public sealed class CollectStatistics(
     private DateTimeOffset _nextCleanup;
 
     /// <summary>Why there are no fresh statistics, or null when all is well.</summary>
-    public string? Problem { get; private set; }
+    public string? Problem { get => board[ProblemBoard.Statistics]; private set => board[ProblemBoard.Statistics] = value; }
 
     protected override async Task ExecuteAsync(CancellationToken ct)
     {
@@ -129,8 +129,8 @@ public sealed class CollectStatistics(
         var hosts = await db.Hosts.AsNoTracking().Include(h => h.Routes).ToListAsync(ct);
         var access = await db.AccessPolicies.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Kind, ct);
         return hosts.SelectMany(h => h.Routes
-                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.AccessPolicyId], (r.RateLimit ?? h.RateLimit) != RateLimit.Off, h.Maintenance)))
-                .Append((Name: h.RouterName, Info: new(h.Id, access[h.AccessPolicyId], h.RateLimit != RateLimit.Off, h.Maintenance))))
+                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.AccessPolicyId], (r.RateLimit ?? h.RateLimit) != RateLimit.Off)))
+                .Append((Name: h.RouterName, Info: new(h.Id, access[h.AccessPolicyId], h.RateLimit != RateLimit.Off))))
             .ToDictionary(r => r.Name, r => r.Info);
     }
 

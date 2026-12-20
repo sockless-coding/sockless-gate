@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
+using Sockless.Gate.Features.Alerts;
 using Sockless.Gate.Features.Auth;
 using Sockless.Gate.Features.Certificates;
 using Sockless.Gate.Features.FirewallRules;
@@ -18,6 +19,7 @@ using Sockless.Gate.Features.Statistics;
 using Sockless.Gate.Features.TraefikConfig;
 using Sockless.Gate.Integrations.ActiveDirectory;
 using Sockless.Gate.Integrations.CrowdSec;
+using Sockless.Gate.Integrations.Notifications;
 using Sockless.Gate.Integrations.Port;
 using Sockless.Gate.Integrations.Traefik;
 
@@ -122,6 +124,12 @@ services.AddHttpClient<CrowdSecApi>((provider, http) =>
 });
 // No redirects: the token must only go to the address it was entered for.
 services.AddHttpClient<PortApi>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false });
+// No redirects, and nothing in the log: the address of a webhook is a secret.
+services.AddHttpClient<Notifier>(http => http.Timeout = TimeSpan.FromSeconds(10)).ConfigurePrimaryHttpMessageHandler(() => new SocketsHttpHandler { AllowAutoRedirect = false }).RemoveAllLoggers();
+services.AddSingleton<ProblemBoard>();
+services.AddSingleton<SeenCertificates>();
+services.AddScoped<FindProblems>();
+services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();

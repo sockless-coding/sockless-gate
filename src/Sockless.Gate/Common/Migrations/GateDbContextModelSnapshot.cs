@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220184646_SignInServices";
+    public override string LastMigrationId => "20261220185415_Alerts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -137,6 +137,92 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                         Kind = "LanOnly",
                         Name = "LAN only"
                     });
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.Alert", b =>
+            {
+                b.Property<string>("Key")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("AnnouncedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("FirstSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("LastSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Message")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Stage")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Key");
+
+                b.ToTable("Alerts");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.AlertSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailFrom")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("MailPort")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailSecurity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailServer")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailTo")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailUser")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<int[]>("Muted")
+                    .IsRequired()
+                    .HasColumnType("integer[]");
+
+                b.Property<string>("ProtectedMailPassword")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedWebhookUrl")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("WebhookFormat")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("WebhookHost")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlertSettings");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.AuditEntry", b =>

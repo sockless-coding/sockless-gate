@@ -23,6 +23,8 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<VisitBucket> Visits => Set<VisitBucket>();
     public DbSet<BlockedRequest> BlockedRequests => Set<BlockedRequest>();
     public DbSet<LogPosition> LogPosition => Set<LogPosition>();
+    public DbSet<Alert> Alerts => Set<Alert>();
+    public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -106,6 +108,13 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.HasOne<DnsAccount>().WithMany().HasForeignKey(i => i.DnsProvider).OnDelete(DeleteBehavior.Restrict);
         });
         builder.Entity<DnsAccount>().HasKey(a => a.Provider);
+        builder.Entity<Alert>().HasKey(a => a.Key);
+        builder.Entity<AlertSettings>(e =>
+        {
+            e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.WebhookFormat).HasConversion<string>();
+            e.Property(s => s.MailSecurity).HasConversion<string>();
+        });
         builder.Entity<PortConnection>().Property(c => c.Id).ValueGeneratedNever();
         builder.Entity<FirewallRule>(e =>
         {

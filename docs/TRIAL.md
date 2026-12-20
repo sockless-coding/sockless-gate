@@ -36,6 +36,8 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
   - [ ] Add a host with a made-up name, then run `./restore.sh backups/<file>`.
   - [ ] The made-up host is gone, and you can sign in as before.
 
+- [ ] Optional: set up [alerts](../README.md#alerts). The test message arrives.
+
 ## 3. One site from outside
 
 - [ ] In your router, forward the outside port 8443 to port 8443 on `192.0.2.10`. Leave 80 and 443 alone, and never forward 8444.

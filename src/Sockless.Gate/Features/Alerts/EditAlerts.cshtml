@@ -1,0 +1,118 @@
+@page "/alerts"
+@model EditAlertsModel
+@using Sockless.Gate.Features.Alerts
+@{ ViewData["Title"] = "Alerts"; ViewData["Section"] = "Alerts"; }
+<div class="page-header">
+    <div><h1>Alerts</h1><p>What is wrong now, and who is told about it. Sockless Gate looks every minute.</p></div>
+    @if (Model.HasReceiver) { <form method="post" asp-page-handler="Test"><button class="btn" type="submit">Send test message</button></form> }
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.DeliveryProblem is { } undelivered)
+{
+    <p class="callout danger" role="alert">The last message didn't reach everyone. @undelivered</p>
+}
+@if (Model.Current.Count == 0)
+{
+    <p class="callout success">No problems right now.</p>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Problem</th><th>Since (UTC)</th><th>Message</th></tr></thead>
+            <tbody>
+            @foreach (var alert in Model.Current)
+            {
+                <tr>
+                    <td>@alert.Title<div class="secondary">@alert.Message</div></td>
+                    <td class="mono nowrap">@alert.FirstSeen.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td><span class="badge @(alert.AnnouncedAt is null ? "" : "success")">@(alert.AnnouncedAt is null ? "Not sent" : "Sent")</span></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<form method="post" class="form" autocomplete="off">
+    <section class="card">
+        <h2>Tell me about</h2>
+        <fieldset>
+            <legend>You get one message when a problem has lasted for a while, and one when it is solved.</legend>
+            @foreach (var kind in Enum.GetValues<AlertKind>())
+            {
+                <div class="check"><input type="checkbox" id="kind-@kind" name="Input.Kinds" value="@kind" checked="@Model.Input.Kinds.Contains(kind)"><label for="kind-@kind">@kind.Label()</label></div>
+            }
+        </fieldset>
+        <p class="secondary small">Messages name your sites, but never contain visitors' addresses. When Sockless Gate itself is down, nobody tells you. Use an outside check for that.</p>
+    </section>
+    <section class="card">
+        <h2>Webhook</h2>
+        <div class="columns">
+            <div class="field">
+                <label asp-for="Input.WebhookFormat">Send to</label>
+                <select asp-for="Input.WebhookFormat">
+                    <option value="Off">Nothing</option>
+                    <option value="Slack">Slack, Mattermost or Rocket.Chat</option>
+                    <option value="Discord">Discord</option>
+                    <option value="Ntfy">ntfy, or anything that takes plain text</option>
+                    <option value="Json">Something else, as JSON</option>
+                </select>
+                <field-error for="Input.WebhookFormat" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.WebhookUrl">Address</label>
+                <input asp-for="Input.WebhookUrl" type="password" autocomplete="off" placeholder="https://hooks.example.com/…">
+                <p class="hint">@(Model.WebhookHost == "" ? "Hidden, because whoever has it can send messages." : $"One at {Model.WebhookHost} is saved. Leave empty to keep it.")</p>
+                <field-error for="Input.WebhookUrl" />
+            </div>
+        </div>
+    </section>
+    <section class="card">
+        <h2>Email</h2>
+        <div class="columns">
+            <div class="field">
+                <label asp-for="Input.MailServer">Mail server</label>
+                <input asp-for="Input.MailServer" type="text" placeholder="mail.example.com" autocapitalize="off" spellcheck="false">
+                <p class="hint">Leave empty to send no email.</p>
+                <field-error for="Input.MailServer" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailSecurity">Encryption</label>
+                <select asp-for="Input.MailSecurity">
+                    <option value="StartTls">STARTTLS, usually port 587</option>
+                    <option value="Tls">TLS from the start, usually port 465</option>
+                    <option value="None">None: only for your own network, without a login</option>
+                </select>
+                <field-error for="Input.MailSecurity" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailPort">Port</label>
+                <input asp-for="Input.MailPort" type="number" min="1" max="65535">
+                <field-error for="Input.MailPort" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailUser">Username (optional)</label>
+                <input asp-for="Input.MailUser" type="text" autocomplete="off" autocapitalize="off" spellcheck="false">
+                <field-error for="Input.MailUser" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailPassword">Password</label>
+                <input asp-for="Input.MailPassword" type="password" autocomplete="new-password">
+                @if (Model.HasPassword) { <p class="hint">Leave empty to keep the saved one.</p> }
+                <field-error for="Input.MailPassword" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailFrom">From</label>
+                <input asp-for="Input.MailFrom" type="text" placeholder="gate@example.com" autocapitalize="off" spellcheck="false">
+                <field-error for="Input.MailFrom" />
+            </div>
+            <div class="field">
+                <label asp-for="Input.MailTo">To</label>
+                <input asp-for="Input.MailTo" type="text" placeholder="you@example.com" autocapitalize="off" spellcheck="false">
+                <p class="hint">Separate several with commas.</p>
+                <field-error for="Input.MailTo" />
+            </div>
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save alerts</button></div>
+</form>

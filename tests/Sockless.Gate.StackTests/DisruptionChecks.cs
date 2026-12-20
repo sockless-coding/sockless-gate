@@ -22,6 +22,7 @@ public sealed class DisruptionChecks(Stack stack)
             await Stack.EventuallyAsync("the first host blocks", async () => await admin.StatusAsync("https://blocks.example.com/") == 429);
             Assert.Equal(200, await admin.StatusAsync("https://serves.example.com/"));
             Assert.Contains("can't be reached", (await admin.GateAsync("/bans")).Text);
+            await Stack.EventuallyAsync("Gate notices", async () => (await admin.GateAsync("/alerts")).Text.Contains("CrowdSec is down"), TimeSpan.FromMinutes(2));
         }
         finally
         {
