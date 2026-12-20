@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-19. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-20. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -16,6 +16,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - `deploy/init.sh`: makes the passwords and keys of a new installation and writes them to the three files that need them. Tested with Git Bash on Windows and in a Debian container, not yet on a real server
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
 - `run.bat`: the complete stack on one PC, for testing by hand (see [dev/README.md](../dev/README.md)). Gate's own pages use .NET's development certificate there, because browsers don't cache styles and fonts behind a certificate warning
+- `run sample`: 30 days of made-up statistics in the dev environment, for hosts that can be imported from `dev/sample-hosts.json`
 - Managing Traefik and CrowdSec from the UI: certificate issuers and DNS logins, bans by hand, firewall rules of your own, restarting and reloading, and updating the containers through Sockless Port (its API is on the branch `feature/stack-api` there)
 - Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
