@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220074034_VisitStatistics";
+    public override string LastMigrationId => "20261220133100_OwnCertificate";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -595,7 +595,15 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("IssuersTakenOver")
                     .HasColumnType("boolean");
 
+                b.Property<Guid?>("OwnCertificateId")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("OwnIssuer")
+                    .HasColumnType("text");
+
                 b.HasKey("Id");
+
+                b.HasIndex("OwnCertificateId");
 
                 b.ToTable("Settings");
 
@@ -777,6 +785,14 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Gate.Domain.Certificate", null)
                     .WithMany()
                     .HasForeignKey("CertificateId")
+                    .OnDelete(DeleteBehavior.Restrict);
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.RoutingSettings", b =>
+            {
+                b.HasOne("Sockless.Gate.Domain.Certificate", null)
+                    .WithMany()
+                    .HasForeignKey("OwnCertificateId")
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

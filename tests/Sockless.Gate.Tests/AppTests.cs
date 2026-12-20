@@ -328,7 +328,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         await admin.SubmitAsync("/hosts/new", fields);
         Assert.DoesNotContain("waf-serve-on-outage@file", (await ConfigAsync()).ToString());
 
-        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", new() { ["Input.CrowdSecOutage"] = "Serve" })).StatusCode);
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", new() { ["Input.CrowdSecOutage"] = "Serve", ["Input.Certificate"] = "acme:le" })).StatusCode);
 
         var routers = (await ConfigAsync()).GetProperty("http").GetProperty("routers").EnumerateObject().ToDictionary(r => r.Name[..4], r => r.Value.GetProperty("middlewares").ToString());
         Assert.Contains("waf-serve-on-outage@file", routers["wiki"]);
@@ -393,6 +393,53 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(2, audit.Count);
         Assert.All(audit, a => Assert.DoesNotContain("Key", a));
         Assert.Contains("Company", await admin.GetStringAsync(host, Ct));
+    }
+
+    [Fact]
+    public async Task Gates_own_address_gets_the_certificate_chosen_in_the_settings()
+    {
+        static Dictionary<string, string> Choose(string certificate) => new() { ["Input.CrowdSecOutage"] = "Block", ["Input.Certificate"] = certificate };
+        async Task<JsonElement> FileAsync()
+        {
+            await _app.Services.GetServices<IHostedService>().OfType<PublishCertificates>().Single().PublishAsync(Ct);
+            return JsonDocument.Parse(await ReadAsync(PublishCertificates.ConfigFile)).RootElement;
+        }
+
+        // There is no host in this test: the admin page comes first. To begin with, it uses the issuer "le".
+        var admin = await _app.SignedInAsync(Role.Admin);
+        Assert.Equal("le", await QueryAsync(db => db.Settings.Select(s => s.OwnIssuer).SingleAsync(Ct)));
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", Choose("acme:corp"))).StatusCode);
+        var router = (await FileAsync()).GetProperty("http").GetProperty("routers").GetProperty("gate-certificate");
+        Assert.Equal("corp", router.GetProperty("tls").GetProperty("certResolver").GetString());
+        Assert.StartsWith("Host(`gate.example.com`) && Path(", router.GetProperty("rule").GetString());
+
+        // An uploaded certificate has to cover the address, and then replaces the issuer.
+        await admin.SubmitAsync("/certificates/new", new() { ["Input.Name"] = "Other" }, files: [("other.pfx", TestCertificate.Issue(["*.example.org"]).Pfx(""))]);
+        await admin.SubmitAsync("/certificates/new", new() { ["Input.Name"] = "Company" }, files: [("company.pfx", TestCertificate.Issue(["*.example.com"]).Pfx(""))]);
+        var ids = await QueryAsync(db => db.Certificates.ToDictionaryAsync(c => c.Name, c => c.Id, Ct));
+        Assert.DoesNotContain($"uploaded:{ids["Other"]}", await admin.GetStringAsync("/settings", Ct));
+        Assert.Contains("does not cover gate.example.com", await (await admin.SubmitAsync("/settings", Choose($"uploaded:{ids["Other"]}"))).TextAsync());
+        foreach (var wrong in (string[])["", "acme:unknown", $"uploaded:{Guid.NewGuid()}"])
+            Assert.Contains("Choose a certificate.", await (await admin.SubmitAsync("/settings", Choose(wrong))).TextAsync());
+
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", Choose($"uploaded:{ids["Company"]}"))).StatusCode);
+        var file = await FileAsync();
+        Assert.False(file.TryGetProperty("http", out _));
+        Assert.Contains(ids["Company"].ToString("N"), (await PublishedAsync()).CertFile);
+
+        // While it is in use it can't be deleted, or replaced by one for other names.
+        Assert.Contains("used by Sockless Gate itself", await (await admin.SubmitAsync($"/certificates/{ids["Company"]}/delete", [])).TextAsync());
+        Assert.Contains("does not cover gate.example.com", await (await admin.SubmitAsync($"/certificates/{ids["Company"]}/replace", [],
+            files: [("wrong.pfx", TestCertificate.Issue(["*.example.org"]).Pfx(""))])).TextAsync());
+
+        Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync("/settings", Choose("none"))).StatusCode);
+        await _app.Services.GetServices<IHostedService>().OfType<PublishCertificates>().Single().PublishAsync(Ct);
+        Assert.StartsWith("#", await ReadAsync(PublishCertificates.ConfigFile));
+
+        // "Use it on every host it covers" includes Gate.
+        await admin.SubmitAsync($"/certificates/{ids["Company"]}/replace", new() { ["Input.AssignToCoveredHosts"] = "true" },
+            files: [("new.pfx", TestCertificate.Issue(["*.example.com"]).Pfx(""))]);
+        Assert.Equal(ids["Company"], await QueryAsync(db => db.Settings.Select(s => s.OwnCertificateId).SingleAsync(Ct)));
     }
 
     private Task<string> ReadAsync(string pathInTraefik) => File.ReadAllTextAsync(Path.Combine(_app.CertificatesPath, Path.GetFileName(pathInTraefik)), Ct);

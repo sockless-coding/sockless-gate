@@ -17,13 +17,14 @@ namespace Sockless.Gate.Tests;
 /// <summary>One PostgreSQL container for the whole run. Each app gets its own database in it.</summary>
 public sealed class PostgresFixture : IAsyncLifetime
 {
-    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").Build();
+    private readonly PostgreSqlContainer _container = new PostgreSqlBuilder("postgres:18").WithCommand("-c", "max_connections=500").Build();
 
     public async ValueTask InitializeAsync() => await _container.StartAsync();
     public ValueTask DisposeAsync() => _container.DisposeAsync();
 
+    /// <summary>Connections are reused, or a run takes every port Windows has, and closed soon, because each database has a pool of its own.</summary>
     public string NewDatabase() =>
-        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"gate_{Guid.NewGuid():N}", Pooling = false }.ToString();
+        new NpgsqlConnectionStringBuilder(_container.GetConnectionString()) { Database = $"gate_{Guid.NewGuid():N}", ConnectionIdleLifetime = 5, ConnectionPruningInterval = 1 }.ToString();
 }
 
 public sealed class GateApp(string connectionString, Dictionary<string, string>? settings = null, Action<IServiceCollection>? services = null) : WebApplicationFactory<Program>

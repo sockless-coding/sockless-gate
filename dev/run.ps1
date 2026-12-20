@@ -93,7 +93,6 @@ GATE_SETUP_CODE=$(New-Secret)
     Write-Text (Join-Path $local 'bouncer_key') (Get-Setting 'CROWDSEC_BOUNCER_KEY')
     $gate = Read-Text 'deploy\traefik\dynamic\gate.yml'
     if ($script:trusted) {
-        $gate = Edit-Text $gate 'tls: { certResolver: le }' 'tls: {}'
         $gate += "`ntls:`n  certificates:`n    - { certFile: /etc/traefik/dynamic/static/dev.pem, keyFile: /etc/traefik/dynamic/static/dev.key }`n"
     }
     Write-Text (Join-Path $local 'dynamic\gate.yml') $gate

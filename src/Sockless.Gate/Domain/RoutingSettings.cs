@@ -10,7 +10,7 @@ public enum OutageAction
     Serve,
 }
 
-/// <summary>Defaults for all hosts. There is exactly one row.</summary>
+/// <summary>Defaults for all hosts, and the certificate of Gate's own address. There is exactly one row.</summary>
 public sealed class RoutingSettings
 {
     public const int OnlyId = 1;
@@ -21,5 +21,14 @@ public sealed class RoutingSettings
     /// <summary>The resolvers in Gate__CertResolvers are taken over once, so that a removed one doesn't come back.</summary>
     public bool IssuersTakenOver { get; set; }
 
-    public object Snapshot() => new { CrowdSecOutage = CrowdSecOutage.ToString() };
+    /// <summary>The uploaded certificate for Gate's own address. With neither this nor an issuer, Traefik shows its self-signed one.</summary>
+    public Guid? OwnCertificateId { get; private set; }
+
+    /// <summary>Name of the issuer that Traefik gets a certificate for Gate's own address from.</summary>
+    public string? OwnIssuer { get; private set; }
+
+    public void UseOwnCertificate(Guid id) => (OwnCertificateId, OwnIssuer) = (id, null);
+    public void UseOwnIssuer(string? name) => (OwnCertificateId, OwnIssuer) = (null, name);
+
+    public object Snapshot() => new { CrowdSecOutage = CrowdSecOutage.ToString(), OwnCertificateId, OwnIssuer };
 }

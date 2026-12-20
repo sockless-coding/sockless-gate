@@ -26,13 +26,14 @@ else
             @foreach (var c in Model.State.Certificates)
             {
                 var (label, tone) = ListCertificatesModel.Expiry(c.NotAfter);
-                var users = Model.State.Hosts.Where(h => h.CertificateId == c.Id).ToList();
+                var users = Model.State.Hosts.Where(h => h.CertificateId == c.Id).Select(h => h.Name).ToList();
+                if (Model.State.Settings.OwnCertificateId == c.Id) { users.Insert(0, "Sockless Gate"); }
                 <tr>
                     <td>@c.Name@if (c.ChainLength == 1) { <div class="small secondary" title="Clients may not trust it unless it was issued directly by a root they know.">No intermediates</div> }</td>
                     <td class="mono">@string.Join(", ", c.DnsNames)</td>
                     <td>@c.Issuer</td>
                     <td><span class="mono">@c.NotAfter.ToString("yyyy-MM-dd")</span> <span class="badge @tone">@label</span></td>
-                    <td>@(users.Count == 0 ? "Not used" : string.Join(", ", users.Select(h => h.Name)))</td>
+                    <td>@(users.Count == 0 ? "Not used" : string.Join(", ", users))</td>
                     @if (manage)
                     {
                         <td class="row-actions">

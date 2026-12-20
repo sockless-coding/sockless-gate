@@ -72,6 +72,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.ToTable("Settings");
             e.Property(s => s.Id).ValueGeneratedNever();
             e.Property(s => s.CrowdSecOutage).HasConversion<string>();
+            e.HasOne<Certificate>().WithMany().HasForeignKey(s => s.OwnCertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasData(new RoutingSettings());
         });
         builder.Entity<AccessPolicy>(e =>
@@ -134,4 +135,8 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     /// </summary>
     public async Task<bool> IsInitialisedAsync(RoutingState state, CancellationToken ct) =>
         state.Hosts.Count > 0 || await Audit.AnyAsync(a => a.Action == AuditActions.HostDeleted, ct);
+
+    /// <summary>The same for certificates. Gate's own address needs one before there is a first host.</summary>
+    public async Task<bool> HasCertificateChoicesAsync(RoutingState state, CancellationToken ct) =>
+        await IsInitialisedAsync(state, ct) || await Audit.AnyAsync(a => a.Action == "settings.updated" || a.Action == "certificate.uploaded" || a.Action == "issuer.updated", ct);
 }

@@ -25,9 +25,17 @@ public sealed partial class RoutingState
     public AccessPolicy? Policy(Guid id) => Policies.Find(p => p.Id == id);
     public Certificate? Certificate(Guid? id) => Certificates.Find(c => c.Id == id);
 
-    /// <summary>Uploaded certificates that Traefik needs: those assigned to an enabled host.</summary>
+    /// <summary>Uploaded certificates that Traefik needs: those of enabled hosts and the one for Gate's own address.</summary>
     public IEnumerable<Certificate> CertificatesInUse() =>
-        Certificates.Where(c => Hosts.Any(h => h.Enabled && h.CertificateSource == CertificateSource.Uploaded && h.CertificateId == c.Id));
+        Certificates.Where(c => c.Id == Settings.OwnCertificateId || Hosts.Any(h => h.Enabled && h.CertificateSource == CertificateSource.Uploaded && h.CertificateId == c.Id));
+
+    /// <summary>
+    /// Why the chosen certificate doesn't fit Gate's own address. Checked when it changes and not in Validate: the address
+    /// comes from .env, and changing it there must not take every site down.
+    /// </summary>
+    public string? OwnCertificateProblem(string hostname) =>
+        Certificate(Settings.OwnCertificateId) is { } certificate && !certificate.Covers(hostname)
+            ? $"The certificate '{certificate.Name}' does not cover {hostname}, the address of Sockless Gate itself." : null;
 
     /// <summary>
     /// Traefik picks certificates by server name, across all hosts. An uploaded certificate that also covers this

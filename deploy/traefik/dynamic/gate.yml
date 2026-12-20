@@ -8,7 +8,7 @@ http:
       entryPoints: [admin]
       service: gate
       middlewares: [lan-only, secure-headers]
-      tls: { certResolver: le }
+      tls: {}   # the certificate is chosen in Gate, under Settings
     api:
       rule: "Host(`traefik`) && PathPrefix(`/api`)"
       entryPoints: [control]

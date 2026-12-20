@@ -28,6 +28,8 @@ public sealed class DeleteCertificateModel(GateDbContext db, RoutingChange routi
             if (state.Certificate(Id) is not { } certificate)
                 return null;
             var users = state.Hosts.Where(h => h.CertificateId == Id).Select(h => h.Name).ToList();
+            if (state.Settings.OwnCertificateId == Id)
+                throw new ChangeRejectedException($"'{certificate.Name}' is still used by Sockless Gate itself. Choose another certificate for it under Settings first.");
             if (users.Count > 0)
                 throw new ChangeRejectedException($"'{certificate.Name}' is still used by {string.Join(", ", users)}. Give those hosts another certificate first.");
             state.Certificates.Remove(certificate);

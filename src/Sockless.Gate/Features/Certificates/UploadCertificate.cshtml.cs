@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 
@@ -10,7 +11,7 @@ namespace Sockless.Gate.Features.Certificates;
 
 /// <summary>Adds a certificate, or replaces one in place so that its hosts switch to the new one together.</summary>
 [Authorize(Capabilities.ManageCertificates), RequestSizeLimit(MaxUpload)]
-public sealed class UploadCertificateModel(GateDbContext db, RoutingChange routing, CertificateVault vault) : PageModel
+public sealed class UploadCertificateModel(GateDbContext db, RoutingChange routing, CertificateVault vault, IOptions<GateOptions> options) : PageModel
 {
     private const int MaxUpload = 1024 * 1024;
 
@@ -80,7 +81,18 @@ public sealed class UploadCertificateModel(GateDbContext db, RoutingChange routi
                     host.AcmeWildcard = false;
                     assigned.Add(host.Name);
                 }
+
+                if (state.Settings.OwnCertificateId != certificate.Id && certificate.Covers(options.Value.OwnHostname))
+                {
+                    state.Settings.UseOwnCertificate(certificate.Id);
+                    assigned.Add("Sockless Gate");
+                }
             }
+
+            // Problems with hosts are reported first, by the validation that follows.
+            if (state.Settings.OwnCertificateId == certificate.Id && state.OwnCertificateProblem(options.Value.OwnHostname) is { } problem &&
+                state.Validate(options.Value.Limits).Count == 0)
+                throw new ChangeRejectedException(problem, nameof(Input.Files));
 
             return new(before is null ? "certificate.uploaded" : "certificate.replaced", certificate.Name, before,
                 new { Certificate = certificate.Snapshot(), AssignedTo = assigned });

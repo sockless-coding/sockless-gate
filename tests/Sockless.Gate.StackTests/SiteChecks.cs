@@ -215,6 +215,26 @@ public sealed class CertificateChecks(Stack stack)
         await Stack.EventuallyAsync("the new certificate is served", async () =>
             await admin.OpenAsync($"https://{name}/") is { Status: 200 } page && page.Issuer.Contains(issuer) && page.Thumbprint != first);
     }
+
+    [Fact]
+    public async Task The_admin_page_gets_the_certificate_chosen_for_it()
+    {
+        // Stack uploaded one for it before there was a host. Nobody asked the test authority for this name yet.
+        var admin = await stack.AdminAsync();
+        await Stack.EventuallyAsync("the admin page has the uploaded certificate", async () =>
+            await admin.GateAsync("/settings") is { Status: 200 } page && page.Issuer.Contains(Stack.AdminAuthority));
+        Assert.Contains(Stack.AdminAuthority, (await admin.GateAsync("/settings")).Text); // under "Served now"
+
+        Assert.Contains("Settings saved", (await admin.SubmitAsync($"{Stack.GateUrl}/settings", "Save settings", new() { ["Input.Certificate"] = "acme:le" })).Text);
+        await Stack.EventuallyAsync("the admin page has one from the issuer", async () =>
+            await admin.GateAsync("/settings") is { Status: 200 } page && page.Issuer.Contains("Pebble"), TimeSpan.FromMinutes(2));
+
+        // The route that asks for it serves nothing, and only on the port of the admin page.
+        const string path = "/.well-known/sockless-gate-certificate";
+        Assert.Equal(418, await admin.StatusAsync($"{Stack.GateUrl}{path}"));
+        Assert.Equal(404, await admin.StatusAsync($"https://{Stack.GateHost}{path}"));
+        Assert.Equal(403, await stack.VisitAsync("swede", $"{Stack.GateUrl}{path}"));
+    }
 }
 
 public sealed class SignInChecks(Stack stack)

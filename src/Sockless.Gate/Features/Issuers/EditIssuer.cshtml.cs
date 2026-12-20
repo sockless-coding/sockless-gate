@@ -5,7 +5,6 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.EntityFrameworkCore;
-using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 
@@ -13,7 +12,7 @@ namespace Sockless.Gate.Features.Issuers;
 
 /// <summary>Adds, changes or removes a certificate issuer. Traefik restarts to read the change.</summary>
 [Authorize(Capabilities.ManageServices)]
-public sealed class EditIssuerModel(GateDbContext db, RoutingChange routing, SecretVault vault, IOptions<GateOptions> options) : PageModel
+public sealed class EditIssuerModel(GateDbContext db, RoutingChange routing, SecretVault vault) : PageModel
 {
     public sealed class IssuerInput
     {
@@ -132,8 +131,8 @@ public sealed class EditIssuerModel(GateDbContext db, RoutingChange routing, Sec
         var violations = await routing.ApplyAsync(state =>
         {
             var issuer = Find(state);
-            if (issuer.Name == options.Value.OwnCertResolver)
-                throw new ChangeRejectedException("Sockless Gate's own address uses this issuer, so it can't be deleted.");
+            if (issuer.Name == state.Settings.OwnIssuer)
+                throw new ChangeRejectedException("Sockless Gate's own address uses this issuer. Choose another certificate for it under Settings first.");
             if (state.Hosts.Find(h => h.CertificateSource == CertificateSource.Acme && h.AcmeResolver == issuer.Name) is { } host)
                 throw new ChangeRejectedException($"'{issuer.Label}' is still used by {host.Name}. Give that host another certificate first.");
             state.Issuers.Remove(issuer);

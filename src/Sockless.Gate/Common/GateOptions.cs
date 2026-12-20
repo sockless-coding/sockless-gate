@@ -44,9 +44,6 @@ public sealed class GateOptions
     /// <summary>ACME resolvers defined in traefik.yml. Only read once, to take them over as certificate issuers.</summary>
     public List<CertResolver> CertResolvers { get; set; } = [];
 
-    /// <summary>The issuer that Gate's own route in gate.yml uses. It can't be deleted.</summary>
-    public string OwnCertResolver { get; set; } = "le";
-
     /// <summary>Settings for Traefik that it reads at startup, such as certificate issuers. Empty when Traefik can't take them.</summary>
     public string TraefikSettingsPath { get; set; } = "";
 
@@ -59,6 +56,9 @@ public sealed class GateOptions
 
     /// <summary>Hostnames that can't be assigned to a host, such as the one this UI uses.</summary>
     public List<string> ReservedHostnames { get; set; } = [];
+
+    /// <summary>The address of this UI, GATE_HOSTNAME in .env.</summary>
+    public string OwnHostname => ReservedHostnames.FirstOrDefault() ?? "";
     public List<string> ReservedBackends { get; set; } = ["gate", "traefik", "crowdsec", "db"];
 
     /// <summary>Networks a reverse proxy may forward client addresses from.</summary>

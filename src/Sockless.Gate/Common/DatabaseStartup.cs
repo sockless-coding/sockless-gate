@@ -44,6 +44,9 @@ public sealed class DatabaseStartup(IServiceScopeFactory scopes, ILogger<Databas
             {
                 Name = r.Name, Label = r.Label == "" ? r.Name : r.Label, Challenge = r.Wildcard ? AcmeChallenge.Dns : AcmeChallenge.Http, InTraefikFile = true,
             }));
+            // gate.yml used to name this one for Gate's own address.
+            if (state.Issuers.Exists(i => i.Name == "le"))
+                state.Settings.UseOwnIssuer("le");
             return new("issuers.taken-over", "From Gate__CertResolvers", null, state.Issuers.Select(i => i.Snapshot()).ToArray());
         }, ct);
     }
