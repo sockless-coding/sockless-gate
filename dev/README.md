@@ -7,6 +7,7 @@
 | `run` | Builds the current code, starts everything and opens the browser |
 | `run stop` | Stops, and keeps your data |
 | `run reset` | Deletes all data, for an empty installation |
+| `run sample` | Fills the statistics with made-up traffic, see below |
 | `run logs gate` | Follows the log of one service: `gate`, `traefik`, `crowdsec` or `db` |
 
 Gate is at `https://gate.dev.localhost` if this PC trusts .NET's development certificate. If not, it is at `https://gate.localhost`, the browser shows a warning, and pages can flicker while loading, because browsers don't cache files from a site with a certificate warning. To fix both, run `dotnet dev-certs https --trust` (needs the .NET SDK) and then `run` again.
@@ -35,6 +36,14 @@ Names that end in `.localhost` always lead to this PC, so you can make up hosts.
 6. **CrowdSec down:** `docker stop sockless-gate-dev-crowdsec-1`, and `docker start` to bring it back.
 
 Pretending to be another address only works here. A real installation ignores those headers.
+
+## Sample statistics
+
+`run sample` gives every host 30 days of made-up traffic, so the overview and blocked requests have something to show. It **replaces** all statistics in the dev environment. Run it again when the figures get old, or after changing hosts.
+
+It needs hosts. For six at once, go to **Hosts**, **Import**, and choose `dev/sample-hosts.json`. They stay switched off, which doesn't matter for the statistics.
+
+The traffic follows each host's policy. To see requests refused by country, give one host a geo policy before running it. Bans and the audit log are not filled.
 
 ## Tests
 

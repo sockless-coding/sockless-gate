@@ -1,0 +1,14 @@
+{
+  "proxy_hosts": [
+    { "id": 1, "domain_names": ["cloud.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 0, "certificate_id": 0, "enabled": true },
+    { "id": 2, "domain_names": ["media.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 0, "certificate_id": 0, "enabled": true },
+    { "id": 3, "domain_names": ["photos.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 0, "certificate_id": 0, "enabled": true },
+    { "id": 4, "domain_names": ["printer.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 1, "certificate_id": 0, "enabled": true, "access_list": { "id": 1, "name": "Home" } },
+    { "id": 5, "domain_names": ["shop.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 0, "certificate_id": 0, "enabled": true },
+    { "id": 6, "domain_names": ["wiki.localhost"], "forward_scheme": "http", "forward_host": "whoami", "forward_port": 80, "access_list_id": 0, "certificate_id": 0, "enabled": true }
+  ],
+  "certificates": [],
+  "redirection_hosts": [],
+  "dead_hosts": [],
+  "streams": []
+}

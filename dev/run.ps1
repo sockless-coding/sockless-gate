@@ -3,6 +3,7 @@
 #   run            build and start, then open the browser
 #   run stop       stop; everything is kept for next time
 #   run reset      stop and delete all data, to start over with an empty installation
+#   run sample     fill the statistics of all hosts with made-up traffic
 #   run logs       follow the logs (add a name for one service: run logs gate)
 #
 # It differs from a real installation only in dev/compose.dev.yaml and the settings written to .local/dev: it listens on
@@ -164,9 +165,22 @@ switch ($Command) {
         if (Test-Path $local) { Remove-Item -Recurse -Force $local }
         Write-Host 'All data of the dev environment was deleted.'
     }
+    'sample' {
+        if (-not (Test-Path $envFile)) { Fail 'The dev environment has not been started yet.' }
+        # Piped, because Windows PowerShell drops the double quotes from arguments.
+        $hosts = & { $ErrorActionPreference = 'Continue'; 'SELECT count(*) FROM "Hosts"' | docker @compose exec -T db psql -U gate -d gate -tA -v ON_ERROR_STOP=1 2>$null }
+        if ($LASTEXITCODE -ne 0) { Fail 'The database does not answer. Start the dev environment first with: run' }
+        if ([int]$hosts -eq 0) { Fail 'There are no hosts yet. Import dev\sample-hosts.json under Hosts, Import, or add one by hand. Then try again.' }
+        & {
+            $ErrorActionPreference = 'Continue'
+            [IO.File]::ReadAllText((Join-Path $PSScriptRoot 'sample-statistics.sql')) | docker @compose exec -T db psql -q -U gate -d gate -v ON_ERROR_STOP=1 | Out-Null
+        }
+        if ($LASTEXITCODE -ne 0) { Fail 'The sample data could not be added, see above.' }
+        Write-Host "Replaced the statistics with 30 days of made-up traffic for $hosts host(s)."
+    }
     'logs' {
         if (-not (Test-Path $envFile)) { Fail 'The dev environment has not been started yet.' }
         if ($Service) { Invoke-Docker @compose logs -f --tail 100 $Service } else { Invoke-Docker @compose logs -f --tail 30 }
     }
-    default { Fail "Unknown option '$Command'. Use: run, run stop, run reset or run logs" }
+    default { Fail "Unknown option '$Command'. Use: run, run stop, run reset, run sample or run logs" }
 }

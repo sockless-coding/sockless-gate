@@ -13,4 +13,7 @@
     <ProjectReference Include="../../src/Sockless.Gate/Sockless.Gate.csproj" />
     <Using Include="Xunit" />
   </ItemGroup>
+  <ItemGroup>
+    <None Include="../../dev/sample-*" LinkBase="dev" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
 </Project>
