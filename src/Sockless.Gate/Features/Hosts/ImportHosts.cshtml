@@ -3,7 +3,7 @@
 @using Sockless.Gate.Features.Hosts
 @{ ViewData["Title"] = "Import hosts"; ViewData["Section"] = "Hosts"; }
 <p class="breadcrumbs"><a href="/hosts">Hosts</a> / Import</p>
-<div class="page-header"><div><h1>Import hosts</h1><p>Take over proxy hosts from Nginx Proxy Manager. Nothing changes there.</p></div></div>
+<div class="page-header"><div><h1>Import hosts</h1><p>Take over proxy hosts and redirections from Nginx Proxy Manager. Nothing changes there.</p></div></div>
 @if (Model.Found.Count == 0)
 {
     <form method="post" enctype="multipart/form-data" asp-page-handler="Read" class="form">
@@ -49,7 +49,7 @@ else
                 }
                 <dl>
                     @if (host.Input.Hostnames.Contains('\n')) { <dt>Aliases</dt><dd class="mono">@string.Join(", ", host.Input.Hostnames.Split('\n').Skip(1))</dd> }
-                    <dt>Backend</dt><dd class="mono">@host.Input.BackendUrl</dd>
+                    <dt>@(host.Input.RedirectTo is null ? "Backend" : "Redirects to")</dt><dd class="mono">@(host.Input.RedirectTo ?? host.Input.BackendUrl)</dd>
                     @foreach (var route in host.Routes)
                     {
                         <dt>Path @route.PathPrefix</dt><dd><span class="mono">@route.BackendUrl</span>@(route.StripPrefix ? ", without the path" : "")@(route.LanOnly ? ", LAN only" : "")</dd>

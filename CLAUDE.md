@@ -41,7 +41,7 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 
 ## How changes to routing work
 
-- Hosts, routes, policies, certificates, issuers and firewall rules are only changed through `Common/RoutingChange`. It locks, applies the change to the whole `RoutingState`, validates it and writes the audit entry in the same transaction.
+- Hosts, routes, policies, certificates, issuers, sign-in services and firewall rules are only changed through `Common/RoutingChange`. It locks, applies the change to the whole `RoutingState`, validates it and writes the audit entry in the same transaction.
 - Rules that must always hold go in `Domain/RoutingState.Validate`. The config endpoint runs them again on every poll.
 - Private keys reach Traefik only through the files written by `Features/Certificates/PublishCertificates`.
 

@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220133100_OwnCertificate";
+    public override string LastMigrationId => "20261220185415_Alerts";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -137,6 +137,92 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                         Kind = "LanOnly",
                         Name = "LAN only"
                     });
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.Alert", b =>
+            {
+                b.Property<string>("Key")
+                    .HasColumnType("text");
+
+                b.Property<DateTimeOffset?>("AnnouncedAt")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<DateTimeOffset>("FirstSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<int>("Kind")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("LastSeen")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Message")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("Stage")
+                    .HasColumnType("integer");
+
+                b.Property<string>("Title")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Key");
+
+                b.ToTable("Alerts");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.AlertSettings", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailFrom")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<int>("MailPort")
+                    .HasColumnType("integer");
+
+                b.Property<string>("MailSecurity")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailServer")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailTo")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("MailUser")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<int[]>("Muted")
+                    .IsRequired()
+                    .HasColumnType("integer[]");
+
+                b.Property<string>("ProtectedMailPassword")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("ProtectedWebhookUrl")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("WebhookFormat")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("WebhookHost")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.HasKey("Id");
+
+                b.ToTable("AlertSettings");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.AuditEntry", b =>
@@ -466,7 +552,13 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("RateLimit")
+                    .HasColumnType("text");
+
                 b.Property<bool>("SkipBackendTlsVerify")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("SkipSignIn")
                     .HasColumnType("boolean");
 
                 b.Property<bool>("StripPrefix")
@@ -561,12 +653,33 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text[]");
 
+                b.Property<bool>("Maintenance")
+                    .HasColumnType("boolean");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("RateLimit")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("text")
+                    .HasDefaultValue("Off");
+
+                b.Property<bool>("RedirectKeepsPath")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("RedirectPermanent")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("RedirectTo")
+                    .HasColumnType("text");
+
                 b.Property<bool>("SecureHeaders")
                     .HasColumnType("boolean");
+
+                b.Property<Guid?>("SignInServiceId")
+                    .HasColumnType("uuid");
 
                 b.Property<bool>("SkipBackendTlsVerify")
                     .HasColumnType("boolean");
@@ -579,6 +692,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("AccessPolicyId");
 
                 b.HasIndex("CertificateId");
+
+                b.HasIndex("SignInServiceId");
 
                 b.ToTable("Hosts");
             });
@@ -642,6 +757,31 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("RuleExceptions");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.SignInService", b =>
+            {
+                b.Property<Guid>("Id")
+                    .HasColumnType("uuid");
+
+                b.Property<string>("Address")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<string>("Name")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.PrimitiveCollection<List<string>>("ResponseHeaders")
+                    .IsRequired()
+                    .HasColumnType("text[]");
+
+                b.HasKey("Id");
+
+                b.HasIndex("Name")
+                    .IsUnique();
+
+                b.ToTable("SignInServices");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.TrafficBucket", b =>
@@ -785,6 +925,11 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Gate.Domain.Certificate", null)
                     .WithMany()
                     .HasForeignKey("CertificateId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Sockless.Gate.Domain.SignInService", null)
+                    .WithMany()
+                    .HasForeignKey("SignInServiceId")
                     .OnDelete(DeleteBehavior.Restrict);
             });
 

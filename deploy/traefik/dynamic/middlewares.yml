@@ -84,9 +84,21 @@ http:
           databaseAutoUpdateDir: /data/geoblock
 
     lan-only:
-      ipAllowList: { sourceRange: ["192.168.0.0/16", "10.0.0.0/8"] }
+      ipAllowList: { sourceRange: &lan ["192.168.0.0/16", "10.0.0.0/8"] }
+
+    # For hosts in maintenance: the LAN goes through, and everyone else gets pages/maintenance.html. Traefik needs some
+    # status to recognise its own refusal by. 510 is one that no app uses, and visitors see 503.
+    maintenance:
+      chain: { middlewares: [maintenance-page, maintenance-lan] }
+    maintenance-page:
+      errors: { status: ["510"], statusRewrites: { "510": 503 }, service: maintenance, query: /maintenance.html, errorRequestHeaders: [] }
+    maintenance-lan:
+      ipAllowList: { sourceRange: *lan, rejectStatusCode: 510 }
 
     secure-headers:
       headers:
         stsSeconds: 300          # raise to 31536000 once every host works on HTTPS
         contentTypeNosniff: true
+
+  services:
+    maintenance: { loadBalancer: { servers: [{ url: "http://pages:8080" }] } }

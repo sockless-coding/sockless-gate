@@ -2,10 +2,10 @@
 @model ListAuditModel
 @using Sockless.Gate.Features.Audit
 @{ ViewData["Title"] = "Audit log"; ViewData["Section"] = "Audit"; }
-<div class="page-header"><div><h1>Audit log</h1><p>Who changed what, and when. Times are in UTC.</p></div></div>
+<div class="page-header"><div><h1>Audit log</h1><p>Who changed what, and when. Changes to hosts, policies, sign-in services and firewall rules can be undone. Times are in UTC.</p></div></div>
 <div class="table-card">
     <table>
-        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Change</th></tr></thead>
+        <thead><tr><th>Time</th><th>User</th><th>Action</th><th>Target</th><th>Change</th><th class="row-actions">Actions</th></tr></thead>
         <tbody>
         @foreach (var entry in Model.Entries)
         {
@@ -20,6 +20,7 @@
                         </details>
                     }
                 </td>
+                <td class="row-actions">@if (EarlierVersion.Of(entry) is not null) { <a class="btn" href="/audit/@entry.Id/restore" aria-label="Undo the change to @entry.Target">Undo…</a> }</td>
             </tr>
         }
         </tbody>

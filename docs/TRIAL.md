@@ -36,6 +36,8 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
   - [ ] Add a host with a made-up name, then run `./restore.sh backups/<file>`.
   - [ ] The made-up host is gone, and you can sign in as before.
 
+- [ ] Optional: set up [alerts](../README.md#alerts). The test message arrives.
+
 ## 3. One site from outside
 
 - [ ] In your router, forward the outside port 8443 to port 8443 on `192.0.2.10`. Leave 80 and 443 alone, and never forward 8444.
@@ -51,7 +53,7 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
 ## 4. Prepare all hosts
 
 - [ ] `sh export-npm.sh http://<address of NPM>:81`, import the file under **Hosts > Import**, and delete it afterwards.
-- [ ] Write down everything the import page could not take over: redirections, streams, wildcard names, custom Nginx configuration. Solve what you need before part 5, because NPM stops serving it then.
+- [ ] Write down everything the import page could not take over: streams, wildcard names, custom Nginx configuration. Solve what you need before part 5, because NPM stops serving it then.
 - [ ] For each host, check:
   - [ ] **Who can reach it.** Hosts with an access list in NPM became LAN only.
   - [ ] **Backend.** Container names need a Docker network in common with Traefik. An address and port always works.

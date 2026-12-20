@@ -1,0 +1,37 @@
+@page "/sign-in-services/{id:guid}"
+@model EditSignInServiceModel
+@using Sockless.Gate.Features.SignInServices
+@{ var isNew = Model.Id is null; ViewData["Title"] = isNew ? "Add sign-in service" : "Edit sign-in service"; ViewData["Section"] = "Policies"; }
+<p class="breadcrumbs"><a href="/policies">Access policies</a> / <a href="/sign-in-services">Sign-in services</a> / @(isNew ? "New" : "Edit")</p>
+<div class="page-header"><div><h1>@ViewData["Title"]</h1><p>@(isNew ? "Once saved, it can be chosen on any host." : "Changes apply to every host that uses this service.")</p></div></div>
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.Name">Name</label>
+            <input asp-for="Input.Name" type="text" placeholder="Authelia">
+            <field-error for="Input.Name" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Address">Address that Traefik asks</label>
+            <input asp-for="Input.Address" type="text" placeholder="http://192.0.2.40:9091/api/authz/forward-auth" autocapitalize="off" spellcheck="false">
+            <p class="hint">As seen from Traefik. Authelia: <span class="mono">/api/authz/forward-auth</span>. Authentik: <span class="mono">/outpost.goauthentik.io/auth/traefik</span>. Traefik sends every request's address and headers there, including cookies.</p>
+            <field-error for="Input.Address" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.ResponseHeaders">Headers for the site (optional)</label>
+            <textarea asp-for="Input.ResponseHeaders" placeholder="Remote-User" autocapitalize="off" spellcheck="false"></textarea>
+            <p class="hint">Tell the site who signed in, if it can use that. One per line. Authelia: Remote-User, Remote-Groups, Remote-Email, Remote-Name. Authentik: X-authentik-username, X-authentik-groups, X-authentik-email. What visitors send under these names is removed.</p>
+            <field-error for="Input.ResponseHeaders" />
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Save service</button><a class="btn" href="/sign-in-services">Cancel</a></div>
+</form>
+@if (!isNew)
+{
+    <form method="post" asp-page-handler="Delete" class="card">
+        <h2>Delete sign-in service</h2>
+        <p>Only possible when no host uses it.</p>
+        <button class="btn danger" type="submit">Delete @Model.Input.Name</button>
+    </form>
+}

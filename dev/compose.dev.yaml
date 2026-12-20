@@ -26,6 +26,9 @@ services:
   db:
     restart: "no"
 
+  pages:
+    restart: "no"
+
   # Issues certificates like Let's Encrypt does, and accepts every name.
   pebble:
     image: ghcr.io/letsencrypt/pebble:latest

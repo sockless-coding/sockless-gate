@@ -11,11 +11,15 @@ public enum Outcome
     /// <summary>Refused because of a CrowdSec ban, or because CrowdSec was down and the host blocks then.</summary>
     Banned = 4,
     OutsideLan = 5,
+    RateLimited = 6,
+
+    /// <summary>Got the maintenance page. Neither an error nor a block: someone chose this.</summary>
+    Maintenance = 7,
 }
 
 public static class Outcomes
 {
-    public static readonly Outcome[] Blocked = [Outcome.GeoBlocked, Outcome.Firewall, Outcome.Banned, Outcome.OutsideLan];
+    public static readonly Outcome[] Blocked = [Outcome.GeoBlocked, Outcome.Firewall, Outcome.Banned, Outcome.OutsideLan, Outcome.RateLimited];
 
     public static string Label(this Outcome outcome) => outcome switch
     {
@@ -24,6 +28,8 @@ public static class Outcomes
         Outcome.GeoBlocked => "Country",
         Outcome.Firewall => "Firewall",
         Outcome.Banned => "Banned address",
+        Outcome.RateLimited => "Too many requests",
+        Outcome.Maintenance => "Maintenance",
         _ => "Outside the LAN",
     };
 }

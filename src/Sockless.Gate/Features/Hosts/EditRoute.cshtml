@@ -31,6 +31,15 @@
                 <p class="hint">Backends may treat variants such as /Admin or //admin as the same path. To isolate something sensitive, give it its own hostname.</p>
                 <field-error for="Input.AccessPolicyId" />
             </div>
+            <div class="field">
+                <label asp-for="Input.RateLimit">Limit for each visitor</label>
+                <select asp-for="Input.RateLimit">
+                    <option value="">Same as the host</option>
+                    @foreach (var limit in Enum.GetValues<RateLimit>()) { <option value="@limit">@limit.Label()</option> }
+                </select>
+                <p class="hint">The path has a count of its own. Against guessing passwords, choose the limit for a sign-in page on the path that its form is sent to.</p>
+                <field-error for="Input.RateLimit" />
+            </div>
             <div>
                 <div class="check">
                     <input asp-for="Input.StripPrefix" type="checkbox">
@@ -41,6 +50,14 @@
                     <input asp-for="Input.SkipBackendTlsVerify" type="checkbox">
                     <label asp-for="Input.SkipBackendTlsVerify">Accept any backend certificate</label>
                 </div>
+                @if (Model.Host.SignInServiceId is not null)
+                {
+                    <div class="check">
+                        <input asp-for="Input.SkipSignIn" type="checkbox">
+                        <label asp-for="Input.SkipSignIn">No sign-in before this path</label>
+                        <p class="hint">Anyone the access policy lets in can open it. Needed for APIs and apps that can't show a sign-in page.</p>
+                    </div>
+                }
             </div>
         </div>
     </section>

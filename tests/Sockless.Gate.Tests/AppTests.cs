@@ -105,7 +105,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     {
         await _app.ReadyAsync();
         var browser = _app.Browser();
-        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/bans/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/hosts", "/hosts/new", "/hosts/import", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/account/password", "/account/two-factor"])
+        foreach (var url in (string[])["/", "/overview", "/blocked", "/bans", "/bans/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/hosts", "/hosts/new", "/hosts/import", "/policies", "/certificates", "/certificates/new", "/users", "/settings", "/audit", "/alerts", "/sign-in-services", "/sign-in-services/new", "/account/password", "/account/two-factor"])
         {
             var response = await browser.GetAsync(url, Ct);
             Assert.Equal((url, "/sign-in"), (url, response.Headers.Location?.AbsolutePath));
@@ -124,7 +124,7 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
 
         string[] everyone = ["/overview", "/overview?period=7d", "/overview?period=30d", host.Replace("/hosts/", "/overview/"), "/blocked", "/hosts", host, "/policies", "/certificates", "/account/password", "/account/two-factor"];
         string[] operators = ["/bans", "/bans/new", "/hosts/new", $"{host}/edit", $"{host}/delete", $"{host}/routes/new"];
-        string[] admins = [$"{host}/exceptions", "/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/settings", "/audit"];
+        string[] admins = [$"{host}/exceptions", "/policies/new", "/certificates/new", $"/certificates/{certificate}/replace", $"/certificates/{certificate}/delete", "/users", "/users/new", "/firewall-rules", "/firewall-rules/new", "/issuers", "/issuers/new", "/issuers/dns/loopia", "/services", "/services/port", "/settings", "/audit", "/alerts", "/sign-in-services", "/sign-in-services/new"];
 
         await ExpectAsync(viewer, everyone, [.. operators, .. admins]);
         await ExpectAsync(@operator, [.. everyone, .. operators], admins);
@@ -288,6 +288,26 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_host_can_redirect_instead_of_serving_a_backend()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var fields = BrowserExtensions.RedirectFields("old.example.com", "new.example.com");
+        var created = await @operator.SubmitAsync("/hosts/new", fields);
+        Assert.True(created.StatusCode == HttpStatusCode.Redirect, await created.TextAsync());
+        var host = created.Headers.Location!.ToString();
+        Assert.Contains("https://new.example.com${1}", (await ConfigAsync()).ToString());
+        Assert.Contains("Redirects to", await @operator.GetStringAsync(host, Ct));
+        Assert.Contains("→ https://new.example.com", await (await @operator.GetAsync("/hosts", Ct)).TextAsync());
+
+        fields["Input.BackendUrl"] = "192.0.2.40";
+        Assert.Contains("not both", await (await @operator.SubmitAsync($"{host}/edit", fields)).TextAsync());
+        (fields["Input.BackendUrl"], fields["Input.RedirectTo"]) = ("", "");
+        Assert.Contains("Enter the address of the backend, or one to redirect to", await (await @operator.SubmitAsync($"{host}/edit", fields)).TextAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await @operator.SubmitAsync($"{host}/edit", BrowserExtensions.HostFields("old.example.com"))).StatusCode);
+        Assert.DoesNotContain("redirect", (await ConfigAsync()).ToString());
+    }
+
+    [Fact]
     public async Task Hosts_can_be_changed_and_get_path_routes_and_geo_policies()
     {
         var admin = await _app.SignedInAsync(Role.Admin);
@@ -300,17 +320,21 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var fields = BrowserExtensions.HostFields("wiki.example.com\ndocs.example.com");
         fields["Input.AccessPolicyId"] = policy.Id.ToString();
         fields["Input.FirewallLevel"] = "StrictNextcloud";
+        fields["Input.Maintenance"] = "true";
         Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync($"{host}/edit", fields)).StatusCode);
 
         var route = await admin.SubmitAsync($"{host}/routes/new", new()
         {
-            ["Input.PathPrefix"] = "admin/", ["Input.BackendUrl"] = "http://192.0.2.41", ["Input.AccessPolicyId"] = AccessPolicy.LanOnlyId.ToString(),
+            ["Input.PathPrefix"] = "admin/", ["Input.BackendUrl"] = "http://192.0.2.41", ["Input.AccessPolicyId"] = AccessPolicy.LanOnlyId.ToString(), ["Input.RateLimit"] = "SignIn",
         });
         Assert.Equal(HttpStatusCode.Redirect, route.StatusCode);
+        Assert.Contains("Visitors from outside see the maintenance page", await admin.GetStringAsync(host, Ct));
+        Assert.Contains("Limit: Sign-in page", await admin.GetStringAsync(host, Ct));
 
         var config = await ConfigAsync();
         Assert.Equal(2, Rules(config).Length);
         Assert.Contains("lan-only@file", config.ToString());
+        Assert.Contains("gate-limit-signin", config.ToString());
         Assert.Contains("geo-allow-dk-se", config.ToString());
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(config.ToString(), "waf-strict-nextcloud@file")); // the path route follows its host
         Assert.Contains("Strict for Nextcloud", await admin.GetStringAsync(host, Ct));

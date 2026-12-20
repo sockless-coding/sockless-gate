@@ -1,0 +1,33 @@
+@page "/audit/{id:long}/restore"
+@model RestoreVersionModel
+@using Sockless.Gate.Features.Audit
+@{ var name = EarlierVersion.NameOf(Model.Version); ViewData["Title"] = $"Restore {name}"; ViewData["Section"] = "Audit"; }
+<p class="breadcrumbs"><a href="/audit">Audit log</a> / Restore</p>
+<div class="page-header">
+    <div>
+        <h1>Restore @name</h1>
+        <p>As it was before <span class="mono">@Model.Entry.Action</span> by @Model.Entry.Actor on @Model.Entry.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss") UTC.</p>
+    </div>
+</div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Differences.Count == 0)
+{
+    <p class="callout">It is already like that, so there is nothing to restore.</p>
+    <p><a class="btn" href="/audit">Back to the audit log</a></p>
+}
+else
+{
+    <p class="callout warning">@(Model.WasDeleted ? "It was deleted, and comes back with the settings below." : "Later changes to these settings are undone as well.") This takes effect within a few seconds.</p>
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Setting</th>@if (!Model.WasDeleted) { <th>Now</th> }<th>Restored</th></tr></thead>
+            <tbody>
+            @foreach (var (setting, now, restored) in Model.Differences)
+            {
+                <tr><td>@setting</td>@if (!Model.WasDeleted) { <td class="mono lines">@now</td> }<td class="mono lines">@restored</td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <form method="post"><div class="actions"><button class="btn primary" type="submit">Restore @name</button><a class="btn" href="/audit">Cancel</a></div></form>
+}

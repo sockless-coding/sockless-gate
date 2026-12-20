@@ -5,8 +5,8 @@ using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Features.Statistics;
 
-/// <summary>The host behind a router, and which access policy applies there.</summary>
-public sealed record RouterInfo(Guid HostId, AccessKind Access);
+/// <summary>The host behind a router, and what applies there.</summary>
+public sealed record RouterInfo(Guid HostId, AccessKind Access, bool Limited = false);
 
 /// <param name="Page">The path, with parts that look like a secret replaced.</param>
 /// <param name="Referrer">The site the visitor came from, empty when unknown, or null when it was this same site.</param>
@@ -54,6 +54,10 @@ public sealed record AccessLogLine(
 
     private static Outcome OutcomeOf(JsonElement line, RouterInfo router, long status)
     {
+        // Traefik names the service that answered, which is the page's own (middlewares.yml) and not one of ours.
+        if (Text(line, "ServiceName") == "maintenance@file")
+            return Outcome.Maintenance;
+
         // Without an origin status the request never reached the backend, so a middleware must have answered it.
         // This keeps visitors and backends from faking a block by sending these headers themselves.
         if (Number(line, "OriginStatus") == 0)
@@ -64,6 +68,8 @@ public sealed record AccessLogLine(
                 return Outcome.GeoBlocked;
             if (Text(line, "downstream_X-Gate-Remediation") != "")
                 return status == BannedStatus ? Outcome.Banned : Outcome.Firewall;
+            if (router.Limited && status == 429)
+                return Outcome.RateLimited;
             if (router.Access == AccessKind.LanOnly && status == 403)
                 return Outcome.OutsideLan;
         }

@@ -59,7 +59,7 @@ public sealed class GateOptions
 
     /// <summary>The address of this UI, GATE_HOSTNAME in .env.</summary>
     public string OwnHostname => ReservedHostnames.FirstOrDefault() ?? "";
-    public List<string> ReservedBackends { get; set; } = ["gate", "traefik", "crowdsec", "db"];
+    public List<string> ReservedBackends { get; set; } = ["gate", "traefik", "crowdsec", "db", "pages"];
 
     /// <summary>Networks a reverse proxy may forward client addresses from.</summary>
     public List<string> TrustedProxies { get; set; } = ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"];

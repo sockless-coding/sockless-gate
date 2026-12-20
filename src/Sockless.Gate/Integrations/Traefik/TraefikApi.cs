@@ -11,7 +11,11 @@ namespace Sockless.Gate.Integrations.Traefik;
 /// <summary>A router as Traefik reports it. Status is enabled, warning or disabled.</summary>
 public sealed record TraefikRouter(string Name, string Status, string[]? Error);
 
-public sealed record ServedCertificate(string Subject, string Issuer, DateTimeOffset NotAfter, string Thumbprint);
+public sealed record ServedCertificate(string Subject, string Issuer, DateTimeOffset NotBefore, DateTimeOffset NotAfter, string Thumbprint)
+{
+    /// <summary>What Traefik made up itself, because it has no certificate for the name.</summary>
+    public bool IsPlaceholder => Subject == "TRAEFIK DEFAULT CERT";
+}
 
 /// <summary>Reads Traefik's state. Failures return null: a status page must never depend on Traefik being up.</summary>
 public sealed class TraefikApi(HttpClient http, IOptions<GateOptions> options, ILogger<TraefikApi> logger)
@@ -66,7 +70,7 @@ public sealed class TraefikApi(HttpClient http, IOptions<GateOptions> options, I
             if (string.IsNullOrEmpty(subject))
                 subject = string.Join(", ", certificate.Extensions.OfType<X509SubjectAlternativeNameExtension>().SelectMany(e => e.EnumerateDnsNames()));
             return new(subject, certificate.GetNameInfo(X509NameType.SimpleName, true),
-                certificate.NotAfter.ToUniversalTime(), certificate.Thumbprint);
+                certificate.NotBefore.ToUniversalTime(), certificate.NotAfter.ToUniversalTime(), certificate.Thumbprint);
         }
         catch (Exception e) when (e is SocketException or IOException or AuthenticationException || (e is OperationCanceledException && !ct.IsCancellationRequested))
         {

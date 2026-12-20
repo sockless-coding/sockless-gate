@@ -39,7 +39,7 @@
                 {
                     <text>@served.Subject, issued by @served.Issuer, expires @served.NotAfter.ToString("yyyy-MM-dd")</text>
                     @if (Model.Uploaded is { } expected && expected.Thumbprint != served.Thumbprint) { <span class="badge warning">Not the chosen one</span> }
-                    else if (Model.UsesIssuer && served.Subject == "TRAEFIK DEFAULT CERT") { <span class="badge warning">Waiting for a certificate…</span> }
+                    else if (Model.UsesIssuer && served.IsPlaceholder) { <span class="badge warning">Waiting for a certificate…</span> }
                 }
             </dd>
         </dl>

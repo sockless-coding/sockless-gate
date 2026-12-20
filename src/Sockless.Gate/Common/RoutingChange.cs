@@ -13,7 +13,7 @@ public sealed class ChangeRejectedException(string message, string formField = "
 }
 
 /// <summary>
-/// The only way to change hosts, policies, certificates, issuers or firewall rules. The change is applied to the full routing state and saved,
+/// The only way to change hosts, policies, certificates, issuers, firewall rules or sign-in services. The change is applied to the full routing state and saved,
 /// with its audit entry, only if every rule still holds. A bad change therefore never reaches the config endpoint.
 /// </summary>
 public sealed class RoutingChange(GateDbContext db, IOptions<GateOptions> options, IHttpContextAccessor http)
@@ -28,6 +28,8 @@ public sealed class RoutingChange(GateDbContext db, IOptions<GateOptions> option
         var state = await db.LoadRoutingAsync(ct);
         (ProxyHost[] hosts, AccessPolicy[] policies, Certificate[] certificates) = ([.. state.Hosts], [.. state.Policies], [.. state.Certificates]);
         (CertIssuer[] issuers, DnsAccount[] accounts, FirewallRule[] rules) = ([.. state.Issuers], [.. state.DnsAccounts], [.. state.FirewallRules]);
+
+        SignInService[] signIns = [.. state.SignInServices];
 
         AuditNote? note;
         try
@@ -55,6 +57,7 @@ public sealed class RoutingChange(GateDbContext db, IOptions<GateOptions> option
         Track(issuers, state.Issuers);
         Track(accounts, state.DnsAccounts);
         Track(rules, state.FirewallRules);
+        Track(signIns, state.SignInServices);
         db.Audit.Add(AuditEntry.For(http.HttpContext?.User.Identity?.Name ?? "system", note.Action, note.Target, note.Before, note.After));
 
         await db.SaveChangesAsync(ct);

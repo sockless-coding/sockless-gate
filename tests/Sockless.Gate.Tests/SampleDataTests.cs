@@ -65,7 +65,7 @@ public sealed partial class SampleDataTests(PostgresFixture postgres)
             Assert.Equal(6, traffic.Select(t => t.HostId).Distinct().Count());
             Assert.DoesNotContain(traffic, t => t.Start > now);
             Assert.Equal(traffic.Where(t => t.Size == BucketSize.Hour).Sum(t => t.Requests), traffic.Where(t => t.Size == BucketSize.Day).Sum(t => t.Requests));
-            Assert.All(traffic, t => Assert.Equal(Outcomes.Blocked.Contains(t.Outcome) ? 0 : t.Requests,
+            Assert.All(traffic, t => Assert.Equal(Outcomes.Blocked.Contains(t.Outcome) || t.Outcome == Outcome.Maintenance ? 0 : t.Requests,
                 t.Time1 + t.Time2 + t.Time3 + t.Time4 + t.Time5 + t.Time6 + t.Time7 + t.Time8));
 
             var visits = await db.Visits.AsNoTracking().ToListAsync(Ct);

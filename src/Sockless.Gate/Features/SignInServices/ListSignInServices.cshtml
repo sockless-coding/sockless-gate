@@ -1,0 +1,36 @@
+@page "/sign-in-services"
+@model ListSignInServicesModel
+@using Sockless.Gate.Features.SignInServices
+@{ ViewData["Title"] = "Sign-in services"; ViewData["Section"] = "Policies"; }
+<p class="breadcrumbs"><a href="/policies">Access policies</a> / Sign-in services</p>
+<div class="page-header">
+    <div><h1>Sign-in services</h1><p>Ask visitors to sign in before they reach a site, with Authelia, Authentik or something similar that you run.</p></div>
+    <a class="btn" href="/sign-in-services/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add service</a>
+</div>
+@if (Model.Rows.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#user-circle"/></svg>
+        <p>No sign-in services yet</p><p>Add one to protect sites that have no good sign-in of their own.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Service</th><th>Address</th><th>Used by</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var (service, hosts) in Model.Rows)
+            {
+                <tr>
+                    <td>@service.Name</td>
+                    <td class="mono">@service.Address</td>
+                    <td>@(hosts.Count == 0 ? "Not used" : string.Join(", ", hosts))</td>
+                    <td class="row-actions"><a class="btn" href="/sign-in-services/@service.Id" aria-label="Edit @service.Name">Edit</a></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="secondary small">These have nothing to do with the users of Sockless Gate itself.</p>

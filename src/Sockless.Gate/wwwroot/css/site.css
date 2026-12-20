@@ -15,6 +15,7 @@ a { color: var(--sl-accent); text-decoration: none; transition: color var(--sl-d
 a:hover { color: var(--sl-accent-hover); text-decoration: underline; }
 :focus-visible { outline: 2px solid var(--sl-focus); outline-offset: 2px; }
 .mono { font-family: var(--sl-font-mono); font-size: 0.75rem; overflow-wrap: anywhere; }
+.lines { white-space: pre-line; }
 .nowrap { white-space: nowrap; overflow-wrap: normal; }
 .secondary { color: var(--sl-text-secondary); }
 .small { font-size: 0.75rem; }

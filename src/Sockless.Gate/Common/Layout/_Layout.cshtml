@@ -48,6 +48,10 @@
             {
                 <a href="/services" aria-current="@Current("Services")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#server-stack"/></svg>Services</a>
             }
+            @if (User.Can(Capabilities.ManageAlerts))
+            {
+                <a href="/alerts" aria-current="@Current("Alerts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bell"/></svg>Alerts</a>
+            }
             @if (User.Can(Capabilities.ManageSettings))
             {
                 <a href="/settings" aria-current="@Current("Settings")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#cog-6-tooth"/></svg>Settings</a>

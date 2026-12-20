@@ -23,6 +23,24 @@
                 <p class="hint">For https backends with a self-signed certificate.</p>
             </div>
         </div>
+        <div>
+            <div class="field">
+                <label asp-for="Input.RedirectTo">Or redirect to</label>
+                <input asp-for="Input.RedirectTo" type="text" placeholder="https://new.example.com" autocapitalize="off" spellcheck="false">
+                <p class="hint">Sends visitors to another address. Leave the backend empty then.</p>
+                <field-error for="Input.RedirectTo" />
+            </div>
+            <div class="check">
+                <input asp-for="Input.RedirectKeepsPath" type="checkbox">
+                <label asp-for="Input.RedirectKeepsPath">Keep the path</label>
+                <p class="hint">/page leads to /page there, instead of to the address above.</p>
+            </div>
+            <div class="check">
+                <input asp-for="Input.RedirectPermanent" type="checkbox">
+                <label asp-for="Input.RedirectPermanent">Permanent</label>
+                <p class="hint">Search engines and browsers remember it. Try the redirect first, because browsers don't ask again.</p>
+            </div>
+        </div>
         <div class="field">
             <label asp-for="Input.Name">Display name (optional)</label>
             <input asp-for="Input.Name" type="text" placeholder="Wiki">
@@ -45,6 +63,17 @@
             <p class="hint">Geo rules are managed under <a href="/policies">Access policies</a>.</p>
             <field-error for="Input.AccessPolicyId" />
         </div>
+        @if (Model.SignInServices.Count > 0)
+        {
+            <div class="field">
+                <label asp-for="Input.SignInServiceId">Sign-in before the site</label>
+                <select asp-for="Input.SignInServiceId" asp-items="Model.SignInServices">
+                    <option value="">None: the site has its own, or needs none</option>
+                </select>
+                <p class="hint">Visitors sign in there first. While that service is down, nobody gets in. Path routes can be left out.</p>
+                <field-error for="Input.SignInServiceId" />
+            </div>
+        }
         <div class="field">
             <label asp-for="Input.FirewallLevel">Firewall level</label>
             <select asp-for="Input.FirewallLevel">
@@ -64,6 +93,14 @@
             </select>
             <p class="hint">Only matters while the firewall is on. Geo and LAN-only rules always apply.</p>
             <field-error for="Input.CrowdSecOutage" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.RateLimit">Limit for each visitor</label>
+            <select asp-for="Input.RateLimit">
+                @foreach (var limit in Enum.GetValues<RateLimit>().Where(l => l != RateLimit.SignIn || Model.Input.RateLimit == l)) { <option value="@limit">@limit.Label()</option> }
+            </select>
+            <p class="hint">Visitors above it get an error until they slow down. To protect a sign-in page, add a path route for it afterwards. People behind one address share a limit.</p>
+            <field-error for="Input.RateLimit" />
         </div>
         </div>
         <fieldset>
@@ -100,5 +137,11 @@
         <input asp-for="Input.Enabled" type="checkbox">
         <label asp-for="Input.Enabled">Serve this host</label>
         <p class="hint">Turn off to keep the settings without serving the site.</p>
+    </div>
+    <div class="check">
+        <input asp-for="Input.Maintenance" type="checkbox">
+        <label asp-for="Input.Maintenance">Maintenance</label>
+        <p class="hint">Visitors see a page that says the site is back soon. The local network still gets in, so you can work on it.</p>
+        <field-error for="Input.Maintenance" />
     </div>
 </section>

@@ -6,7 +6,7 @@ Status: first milestone built, except that it has not yet run next to Nginx Prox
 
 A secure reverse proxy with automatic TLS for self-hosted systems, where WAF and country filtering are chosen per host, managed from a LAN-only app.
 
-Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes.
+Out of scope: tunnels, user/identity management for the proxied apps, Kubernetes. Gate can put a sign-in service in front of an app, but doesn't manage its users.
 
 ## Decided
 
@@ -57,14 +57,16 @@ src/Sockless.Gate/
     TraefikConfig/    GetConfig (polled by Traefik), generation, final check
     Users/            users and roles
     Auth/             setup, sign in, sign out, change password
-    Audit/            audit log
+    Alerts/           finding problems and telling about them
+    Audit/            audit log, undoing a change
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
     Decisions/        list, add and lift bans
+    SignInServices/   services that visitors sign in to before a site
     FirewallRules/    rules of your own, handed to CrowdSec
     Issuers/          certificate issuers and DNS logins, handed to Traefik
     Services/         state and restart of Traefik and CrowdSec, and containers through Sockless Port
-  Integrations/       Traefik API client, CrowdSec LAPI client, Active Directory client, Sockless Port client
+  Integrations/       Traefik API client, CrowdSec LAPI client, Active Directory client, Sockless Port client, webhook and email
   Domain/             entities and rules shared by slices
   Common/             database, options, sign-in, layout, RoutingChange
 tests/Sockless.Gate.Tests/        the app alone, with a throwaway database
@@ -141,7 +143,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See visited pages | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
 | Assign existing policies to hosts | no | yes | yes |
-| Create or change policies and WAF settings | no | no | yes |
+| Create or change policies, sign-in services and WAF settings | no | no | yes |
 | See, add and lift bans | no | yes | yes |
 | See certificates and expiry | yes | yes | yes |
 | Assign certificates to hosts | no | yes | yes |
@@ -150,9 +152,10 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | Make firewall rules | no | no | yes |
 | Set up certificate issuers and DNS logins | no | no | yes |
 | Restart Traefik, reload CrowdSec, update containers | no | no | yes |
+| See alerts and choose who gets them | no | no | yes |
 | Change general settings | no | no | yes |
 | Manage users and roles | no | no | yes |
-| Read the audit log | no | no | yes |
+| Read the audit log, and undo changes | no | no | yes |
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
@@ -236,7 +239,9 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 | Country | No origin status, 403, `request_X-Geoblock-Decision` starts with `block:`, and the router has a geo policy |
 | Firewall | No origin status and `downstream_X-Gate-Remediation` is set |
 | Banned address | The same, with status 429. Also covers visitors refused because CrowdSec was down; the plugin doesn't tell these apart |
+| Maintenance | `ServiceName` is `maintenance@file`. Otherwise Traefik logs the page like an error of the backend |
 | Outside the LAN | No origin status, 403, and the router is LAN-only |
+| Too many requests | No origin status, 429, no `downstream_X-Gate-Remediation`, and the router has a limit |
 
 - The bouncer reports `ban` for both firewall blocks and bans. `remediationStatusCode: 429` applies to bans only, and that is what tells them apart.
 - Visitors and backends can send these headers themselves. "No origin status" means the request never reached the backend, so one of our middlewares must have answered it.
@@ -266,6 +271,28 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 
 **Log rotation:** `traefik/rotate.sh` runs inside Traefik's container, daily or at 100 MB, and keeps one old file. It tells Traefik to open a new file with `USR1`. A separate helper container was tried and didn't come back after Traefik restarted. If Gate is off for longer than one rotation, the requests of the missed file aren't counted.
 
+### Alerts
+
+A worker (`Features/Alerts`) looks for problems every minute and sends a webhook or an email. Sending is optional, through `deploy/compose.alerts.yaml`, which adds an outgoing network; the page shows the problems in any case.
+
+| Problem | When |
+|---|---|
+| Uploaded certificate | 30 days before it expires, again at 7 days, and when it has expired |
+| Automatic certificate | Less than a tenth of its lifetime left, which means that renewing failed for a while. Or none at all for 30 minutes |
+| CrowdSec, Traefik, or a route that Traefik doesn't serve | Lasted 3 minutes |
+| Config refused by the final check | Lasted a minute |
+| Errors | At least 20 in 10 minutes, and a quarter of what wasn't refused |
+| Blocked requests | At least 300 in 10 minutes, and 10 times as many as usual in the last 7 days |
+| Statistics stopped | Lasted 10 minutes |
+
+- **One message when it starts and one when it is solved.** It is solved when it stayed away for 10 minutes, so a problem that comes and goes is one problem. Open ones are in the database, so a restart doesn't repeat them. What can't be checked, such as routes while Traefik is down, stays as it was.
+- A message that reaches neither receiver is sent again every minute. When one of two gets it, it isn't repeated for the other; the page says what went wrong.
+- **Messages never contain visitors' addresses**, because they leave the server.
+- The address of a webhook is a secret, so it is encrypted, never shown, and left out of the log. A saved mail password is only sent to the server it was entered for, and never unencrypted.
+- Other slices report problems of their own on `Common/ProblemBoard`.
+- Gate can't report its own outage. `README.md` says so.
+- Email uses MailKit (MIT). .NET's own mail client can't use TLS from the start, and Microsoft advises against it.
+
 ### Bans and firewall rules
 
 Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bouncer key can only read current bans; the rule behind a refused request and lifting a ban need a login. The login can change any ban, so it is used only on the internal network. CrowdSec's image creates it from `AGENT_USERNAME` and `AGENT_PASSWORD` at every start; its own agent has a separate one. Without it, or while CrowdSec is down, the pages say so and everything else works.
@@ -273,6 +300,41 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **Bans** (`/bans`, Operators and Admins): bans decided on this server, with reason and time left. The community blocklist is left out. Lifting a ban ends all bans of that address or range; Traefik follows within a minute. The audit log gets a shortened address, because it is kept for good.
 - An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
 - **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
+
+### Limits per visitor
+
+Traefik's `rateLimit`, chosen from three fixed sizes (`Domain/RateLimit`) per host, with an own choice per path route.
+
+- It comes after the access policy and before the WAF, because refusing a request is less work than inspecting it.
+- Traefik counts per router, so hosts and path routes don't share a count although they share the middleware.
+- An IPv6 visitor is a /64. A single address would be no limit at all, because one connection usually has that many.
+- The counts are in Traefik's memory, and start again when it restarts.
+
+### Sign-in before a site
+
+A host can ask visitors to sign in to a service such as Authelia or Authentik first, through Traefik's `forwardAuth`. Admins add services (`Features/SignInServices`); Operators choose one per host.
+
+- It comes after the WAF, so attacks don't reach the service uninspected. While the service is down, Traefik refuses everyone.
+- **Visitors must not be able to claim an identity.** The backend trusts headers such as `Remote-User`. Traefik replaces the exact name only, but many backends read `Remote_User` as the same header, so Gate removes every spelling first. That also happens on path routes without sign-in.
+- A service that is in use can't be deleted, because that would open its hosts.
+- Statistics count a refusal by the service as served. On a LAN-only router, a 403 from it counts as "Outside the LAN", because the log doesn't tell them apart.
+- Tested with a stand-in, not with Authelia or Authentik.
+
+### Maintenance
+
+A host in maintenance shows a page to visitors from outside and stays open for the LAN.
+
+- Gate is never in the request path, so it can't serve the page. A small container, `pages`, does (busybox, read-only, on the internal network). If it is down, visitors still don't get through, and see "Bad Gateway".
+- `maintenance@file` refuses everyone outside the LAN with status 510, and turns exactly that status into the page with status 503. It comes first; the normal protection follows for those who get through.
+- The LAN ranges are the ones of `lan-only`, so they are only written down once.
+- LAN-only hosts and path routes don't get it. The LAN would always pass, and outsiders don't need to know.
+
+### Redirects
+
+A host either has a backend or redirects to another address. It keeps its certificate, access policy, firewall and statistics, and path routes still lead to their own backends.
+
+- The router has Traefik's `redirectRegex` as its last middleware and `noop@internal` as its service, which is never reached. The final check refuses that service without a redirect.
+- An address that leads back to the same host is refused. Circles over several hosts are not detected.
 
 ### Import from Nginx Proxy Manager
 
@@ -283,8 +345,19 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - Nothing is stored between reading the file and choosing. The list goes through the browser, encrypted, without the custom Nginx configuration.
 - Hosts are added switched off and with the WAF on, all or none, through `RoutingChange` with one audit entry (`hosts.imported`).
 - A host or path with an access list is suggested as LAN only, so that it never becomes public unnoticed.
+- Redirections become hosts that redirect. The scheme "auto" becomes https.
 - The certificate suggestion keeps today's kind of challenge. LAN-only hosts get the DNS challenge.
 - A path is taken over when its prefix is kept or removed. Regular expressions and other rewrites are listed for the user instead.
+
+### Undoing a change
+
+In the audit log, an Admin can put a host, access policy, sign-in service or firewall rule back to how it was before a change, also after it was deleted (`Features/Audit/RestoreVersion`).
+
+- The version comes from the entry's `Before`, so a snapshot must have every stored setting. A test checks that. Settings that are newer than the entry get their default.
+- It goes through `RoutingChange` like any other change: the same rules apply, and it gets an audit entry that can be undone too. If a policy or certificate it needs is gone, it is refused.
+- The page first shows what will be different. Later changes to the same thing are undone with it.
+- Certificates, issuers, users and settings are left out. The log never has their keys, and settings are one form.
+- Entries from before snapshots had an `Id` can't be restored.
 
 ### Managing Traefik and CrowdSec from the UI
 
@@ -327,10 +400,11 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
-- **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
+- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance, access policy, sign-in service, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
+- **HostRoute**: path, backend URL, strip prefix, optional access policy and limit of its own, no sign-in
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
+- **SignInService**: name, address, response headers
 - **RuleException**: host, rule, path, description
 - **RoutingSettings**: one row with the defaults for all hosts, and the certificate choice for Gate's own address
 - **CertIssuer**: name, label, CA address, email, challenge, DNS provider, storage file
@@ -342,6 +416,8 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **VisitBucket**: size, start, host, page or referring site, views
 - **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
+- **Alert**: what it is about, title, message, since when, when it was sent
+- **AlertSettings**: webhook (encrypted), mail server and login, which kinds
 - **AuditEntry**: who changed what, when, before and after
 
 Generate one geo middleware per distinct policy, not per host, so identical policies share an instance. The country lookup is one shared middleware in the file provider (`geo-enrich@file`); the generated ones only block (`mode: block`) and always follow it.
@@ -392,7 +468,7 @@ Validation before a config is served: unique hostnames, valid backend URLs, know
 
 Steps 2 to 6 are done, apart from the open points of the spike. Step 1 ran with test hosts only.
 
-Second milestone: statistics collection and overview, and a list of CrowdSec bans. Both are done. So is managing Traefik and CrowdSec from the UI, which came after that.
+Second milestone: statistics collection and overview, and a list of CrowdSec bans. Both are done. So is what came after that: managing Traefik and CrowdSec from the UI, redirects, limits per visitor, maintenance, sign-in before a site, undoing changes and alerts.
 
 ## Traefik and CrowdSec reference
 

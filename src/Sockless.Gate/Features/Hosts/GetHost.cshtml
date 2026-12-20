@@ -13,6 +13,7 @@
     <div>
         <h1>@host.Name</h1>
         <p><span class="badge @Model.Status.Tone">@Model.Status.Label</span> @Model.Status.Detail</p>
+        @if (host is { Enabled: true, Maintenance: true }) { <p><span class="badge warning">Maintenance</span> Visitors from outside see the maintenance page.</p> }
     </div>
     <div class="actions">
         <a class="btn" href="/overview/@host.Id">Statistics</a>
@@ -27,8 +28,16 @@
     <h2>Site</h2>
     <dl>
         <dt>Hostnames</dt><dd>@foreach (var name in host.Hostnames) { <div><a class="mono" href="https://@name" target="_blank" rel="noopener">@name</a></div> }</dd>
-        <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
+        @if (host.RedirectTo is null)
+        {
+            <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
+        }
+        else
+        {
+            <dt>Redirects to</dt><dd><span class="mono">@host.RedirectTo</span>@(host.RedirectKeepsPath ? ", with the path" : "")@(host.RedirectPermanent ? ", permanently" : "")</dd>
+        }
         <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
+        @if (Model.State.SignInService(host.SignInServiceId) is { } signIn) { <dt>Sign-in before the site</dt><dd>@signIn.Name</dd> }
         <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")</dd>
         @if (host.WafEnabled)
         {
@@ -43,6 +52,7 @@
                 @if (User.Can(Capabilities.ManageFirewallRules)) { <a href="/hosts/@host.Id/exceptions">Manage exceptions</a> }
             </dd>
         }
+        <dt>Limit for each visitor</dt><dd>@host.RateLimit.Label()</dd>
         <dt>Security headers</dt><dd>@OnOff(host.SecureHeaders)</dd>
         <dt>Compression</dt><dd>@OnOff(host.Compress)</dd>
     </dl>
@@ -62,7 +72,7 @@
             else
             {
                 <text>@served.Subject, issued by @served.Issuer, expires @served.NotAfter.ToString("yyyy-MM-dd")</text>
-                @if (served.Subject == "TRAEFIK DEFAULT CERT") { <span class="badge warning">Waiting for a certificate…</span> }
+                @if (served.IsPlaceholder) { <span class="badge warning">Waiting for a certificate…</span> }
                 else if (Model.Uploaded is { } expected && expected.Thumbprint != served.Thumbprint) { <span class="badge warning">Not the chosen one</span> }
             }
         </dd>
@@ -72,7 +82,7 @@
     <div class="card-header"><h2>Path routes</h2>@if (manage) { <a class="btn" href="/hosts/@host.Id/routes/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add route</a> }</div>
     @if (host.Routes.Count == 0)
     {
-        <p class="secondary">Every path goes to the backend above. Add a route to send one path somewhere else, or to limit who can reach it.</p>
+        <p class="secondary">Every path goes to the address above. Add a route to send one path somewhere else, or to limit who can reach it.</p>
     }
     else
     {
@@ -84,7 +94,7 @@
                 <tr>
                     <td class="mono">@route.PathPrefix@if (route.StripPrefix) { <div class="secondary">prefix removed</div> }</td>
                     <td class="mono">@route.BackendUrl</td>
-                    <td>@(route.AccessPolicyId is { } id ? Model.State.Policy(id)!.Name : $"Same as host ({policy.Name})")</td>
+                    <td>@(route.AccessPolicyId is { } id ? Model.State.Policy(id)!.Name : $"Same as host ({policy.Name})")@if (route.SkipSignIn && host.SignInServiceId is not null) { <div class="secondary">No sign-in</div> }@if (route.RateLimit is { } limit) { <div class="secondary">Limit: @limit.Label()</div> }</td>
                     @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@host.Id/routes/@route.Id" aria-label="Edit route @route.PathPrefix">Edit</a></td> }
                 </tr>
             }

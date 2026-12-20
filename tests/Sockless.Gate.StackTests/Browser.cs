@@ -152,7 +152,7 @@ public sealed class Browser
     public async Task<string> AddHostAsync(string hostname, Dictionary<string, string>? values = null)
     {
         var page = await SubmitAsync($"{Stack.GateUrl}/hosts/new", "Add host",
-            new(values ?? []) { ["Input.Hostnames"] = hostname, ["Input.BackendUrl"] = "whoami" });
+            new(new Dictionary<string, string> { ["Input.BackendUrl"] = "whoami" }.Concat(values ?? []).GroupBy(v => v.Key).ToDictionary(g => g.Key, g => g.Last().Value)) { ["Input.Hostnames"] = hostname });
         Assert.True(page.Url.AbsolutePath is not "/hosts/new", $"{hostname} was not added. {page.Alert} {string.Join(" ", page.All(".field-error").Select(e => e.TextContent))}");
         return page.Url.AbsolutePath;
     }

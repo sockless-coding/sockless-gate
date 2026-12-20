@@ -28,7 +28,7 @@ public static class GetConfig
     public static void Map(IEndpointRouteBuilder app) => app.MapGet(Path, HandleAsync).AllowAnonymous();
 
     private static async Task<IResult> HandleAsync(
-        HttpRequest request, GateDbContext db, DatabaseStartup startup, IOptions<GateOptions> options, ILogger<TraefikDocument> logger, CancellationToken ct)
+        HttpRequest request, GateDbContext db, DatabaseStartup startup, IOptions<GateOptions> options, ProblemBoard board, ILogger<TraefikDocument> logger, CancellationToken ct)
     {
         // Traefik asks for http://gate:8080. Whoever uses the hostname of the admin page comes through its public route.
         if (options.Value.ReservedHostnames.Contains(request.Host.Host, StringComparer.OrdinalIgnoreCase))
@@ -57,10 +57,14 @@ public static class GetConfig
                 var document = TraefikConfigGenerator.Generate(state);
                 problems = TraefikConfigGenerator.Check(document);
                 if (problems.Count == 0)
+                {
+                    board[ProblemBoard.Config] = null;
                     return Results.Text(JsonSerializer.Serialize(document, Json), "application/json");
+                }
             }
 
             logger.LogError("Config is invalid and was not served: {Problems}", string.Join(" ", problems));
+            board[ProblemBoard.Config] = string.Join(" ", problems);
             return Results.StatusCode(StatusCodes.Status500InternalServerError);
         }
         catch (Exception e) when (e is not OperationCanceledException)

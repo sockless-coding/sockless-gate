@@ -36,6 +36,7 @@ public class AccessLogTests
         ["public"] = new(Guid.NewGuid(), AccessKind.Public),
         ["geo"] = new(Guid.NewGuid(), AccessKind.AllowCountries),
         ["lan"] = new(Guid.NewGuid(), AccessKind.LanOnly),
+        ["limited"] = new(Guid.NewGuid(), AccessKind.Public, Limited: true),
     };
 
     private static AccessLogLine? Parse(string line) => AccessLogLine.Parse(Encoding.UTF8.GetBytes(line), Routers);
@@ -55,6 +56,11 @@ public class AccessLogTests
         Assert.Equal(Outcome.Firewall, OutcomeOf("geo", 403, null, ("downstream_X-Gate-Remediation", "ban"), ("request_X-Geoblock-Decision", "pass:allowed_country")));
         Assert.Equal(Outcome.Banned, OutcomeOf("public", 429, null, ("downstream_X-Gate-Remediation", "ban")));
         Assert.Equal(Outcome.OutsideLan, OutcomeOf("lan", 403, null));
+        Assert.Equal(Outcome.RateLimited, OutcomeOf("limited", 429, null));
+        Assert.Equal(Outcome.Banned, OutcomeOf("limited", 429, null, ("downstream_X-Gate-Remediation", "ban")));
+        Assert.Equal(Outcome.Served, OutcomeOf("limited", 429, 429)); // the backend's own limit
+        Assert.Equal(Outcome.Maintenance, OutcomeOf("public", 503, 503, ("ServiceName", "maintenance@file")));
+        Assert.Equal(Outcome.BackendError, OutcomeOf("public", 503, 503, ("ServiceName", "public@http")));
     }
 
     [Fact]

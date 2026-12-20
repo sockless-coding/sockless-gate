@@ -12,14 +12,30 @@ public sealed class ProxyHost
     public required List<string> Hostnames { get; set; }
     public required string BackendUrl { get; set; }
     public bool SkipBackendTlsVerify { get; set; }
+
+    /// <summary>Sends visitors to this address instead of serving the backend, which is then empty. Path routes still work.</summary>
+    public string? RedirectTo { get; set; }
+
+    /// <summary>Adds the path and query the visitor asked for.</summary>
+    public bool RedirectKeepsPath { get; set; } = true;
+
+    /// <summary>Browsers remember a permanent redirect, so it is hard to take back.</summary>
+    public bool RedirectPermanent { get; set; }
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Visitors from outside get a page that says so. The local network still reaches the site, to work on it.</summary>
+    public bool Maintenance { get; set; }
+
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
+
+    /// <summary>Visitors sign in there first. Null means the site is open to everyone the access policy lets in.</summary>
+    public Guid? SignInServiceId { get; set; }
     public bool WafEnabled { get; set; } = true;
     public FirewallLevel FirewallLevel { get; set; }
 
     /// <summary>Null means the general setting applies.</summary>
     public OutageAction? CrowdSecOutage { get; set; }
+    public RateLimit RateLimit { get; set; }
     public bool SecureHeaders { get; set; } = true;
     public bool Compress { get; set; }
 
@@ -33,12 +49,13 @@ public sealed class ProxyHost
     public List<HostRoute> Routes { get; set; } = [];
     public List<RuleException> Exceptions { get; set; } = [];
 
+    public string Destination => RedirectTo is null ? BackendUrl : $"→ {RedirectTo}{(RedirectKeepsPath ? "/…" : "")}";
     public string PrimaryHostname => Hostnames[0];
     public string RouterName => $"{PrimaryHostname.Replace('.', '-')}-{Id.ToString("N")[..8]}";
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
+        Id, Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),
@@ -49,7 +66,7 @@ public sealed class ProxyHost
 public sealed class HostRoute
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid HostId { get; init; }
+    public Guid HostId { get; set; }
     public required string PathPrefix { get; set; }
     public required string BackendUrl { get; set; }
     public bool SkipBackendTlsVerify { get; set; }
@@ -58,7 +75,13 @@ public sealed class HostRoute
     /// <summary>Null means the host's own access policy applies.</summary>
     public Guid? AccessPolicyId { get; set; }
 
+    /// <summary>Null means the host's own limit applies. Either way the path counts by itself.</summary>
+    public RateLimit? RateLimit { get; set; }
+
+    /// <summary>Leaves this path open on a host with a sign-in service, for example for an app's own API.</summary>
+    public bool SkipSignIn { get; set; }
+
     public string RouterName(ProxyHost host) => $"{host.RouterName}-{Id.ToString("N")[..8]}";
 
-    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId };
+    public object Snapshot() => new { Id, PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString(), SkipSignIn };
 }

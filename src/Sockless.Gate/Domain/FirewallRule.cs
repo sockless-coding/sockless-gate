@@ -28,7 +28,7 @@ public sealed partial class FirewallRule
 
     public object Snapshot() => new
     {
-        Name, Enabled, HostIds,
+        Id, Name, Enabled, HostIds,
         Conditions = Conditions.Select(c => new { Part = c.Part.ToString(), c.Header, Match = c.Match.ToString(), c.Value }).ToArray(),
     };
 

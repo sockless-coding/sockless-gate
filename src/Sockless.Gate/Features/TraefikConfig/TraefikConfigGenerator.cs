@@ -8,6 +8,9 @@ public static class TraefikConfigGenerator
 {
     // Defined in deploy/traefik/dynamic/middlewares.yml, so they survive a Gate outage.
     public const string LanOnly = "lan-only@file";
+
+    /// <summary>Shows the maintenance page to everyone outside the local network.</summary>
+    public const string Maintenance = "maintenance@file";
     public const string GeoEnrich = "geo-enrich@file";
     public const string SecureHeaders = "secure-headers@file";
     public static readonly string[] WafMiddlewares =
@@ -17,7 +20,10 @@ public static class TraefikConfigGenerator
     public const string RulesOffHeader = "X-Gate-Rules-Off";
     public const string ClearRulesOff = "clear-rules-off@file";
     public static readonly string[] WafWithExceptions = [.. WafMiddlewares.Select(WithExceptions)];
-    public static readonly string[] FileMiddlewares = [.. WafMiddlewares, .. WafWithExceptions, ClearRulesOff, LanOnly, GeoEnrich, SecureHeaders];
+    public static readonly string[] FileMiddlewares = [.. WafMiddlewares, .. WafWithExceptions, ClearRulesOff, LanOnly, Maintenance, GeoEnrich, SecureHeaders];
+
+    /// <summary>Stands in for the backend of a redirect. It belongs to Traefik and only answers "418".</summary>
+    private const string NoService = "noop@internal";
 
     private const string CompressName = "gate-compress";
     private const string InsecureTransport = "gate-skip-verify";
@@ -46,14 +52,14 @@ public static class TraefikConfigGenerator
         foreach (var host in state.Hosts.Where(h => h.Enabled))
         {
             var hostRule = string.Join(" || ", host.Hostnames.Select(name => $"Host(`{name}`)"));
-            AddRouter(host.RouterName, hostRule, host.BackendUrl, host.SkipBackendTlsVerify, host, host.AccessPolicyId, strip: null);
+            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.AccessPolicyId, host.RateLimit, signIn: true, strip: null);
 
             foreach (var route in host.Routes)
             {
                 // A path must not match its neighbours: /api should cover /api and /api/x, but not /apix.
                 var path = route.PathPrefix;
                 AddRouter(route.RouterName(host), $"({hostRule}) && (Path(`{path}`) || PathPrefix(`{path}/`))", route.BackendUrl,
-                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.StripPrefix ? path : null);
+                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.RateLimit ?? host.RateLimit, !route.SkipSignIn, route.StripPrefix ? path : null);
             }
         }
 
@@ -63,7 +69,7 @@ public static class TraefikConfigGenerator
             middlewares,
             skipVerify ? new() { [InsecureTransport] = new(true) } : null));
 
-        void AddRouter(string name, string rule, string backend, bool insecureBackend, ProxyHost host, Guid policyId, string? strip)
+        void AddRouter(string name, string rule, string? backend, bool insecureBackend, ProxyHost host, Guid policyId, RateLimit limit, bool signIn, string? strip)
         {
             List<string> chain = [];
             var policy = state.Policy(policyId) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing access policy.");
@@ -74,6 +80,8 @@ public static class TraefikConfigGenerator
             }
             else
             {
+                if (host.Maintenance)
+                    chain.Add(Maintenance);
                 chain.Add(GeoEnrich);
                 if (policy.IsGeo)
                 {
@@ -82,6 +90,15 @@ public static class TraefikConfigGenerator
                     middlewares.TryAdd(geo, GeoMiddleware(policy));
                     chain.Add(geo);
                 }
+            }
+
+            if (limit != RateLimit.Off)
+            {
+                // Before the WAF, which takes more work. Traefik counts separately for every router that uses it.
+                var (average, seconds, burst) = limit.Numbers();
+                var limiter = $"gate-limit-{limit.ToString().ToLowerInvariant()}";
+                middlewares.TryAdd(limiter, new(RateLimit: new(average, $"{seconds}s", burst, new(new(64)))));
+                chain.Add(limiter);
             }
 
             if (host.WafEnabled)
@@ -102,16 +119,48 @@ public static class TraefikConfigGenerator
 
             if (host.SecureHeaders) chain.Add(SecureHeaders);
             if (host.Compress) chain.Add(CompressName);
+            if (host.SignInServiceId is { } id)
+            {
+                // A path without sign-in needs the first part too: the backend believes these headers on every path.
+                var service = state.SignInService(id) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing sign-in service.");
+                if (service.ResponseHeaders.Count > 0)
+                {
+                    middlewares.TryAdd($"sign-in-{id:N}-clean", new(Headers: new(service.SpoofableHeaders().Distinct(StringComparer.OrdinalIgnoreCase).ToDictionary(h => h, _ => ""))));
+                    chain.Add($"sign-in-{id:N}-clean");
+                }
+
+                if (signIn)
+                {
+                    middlewares.TryAdd($"sign-in-{id:N}", new(ForwardAuth: new(service.Address, service.ResponseHeaders.Count == 0 ? null : [.. service.ResponseHeaders])));
+                    chain.Add($"sign-in-{id:N}");
+                }
+            }
+
             if (strip is not null)
             {
                 middlewares[$"{name}-strip"] = new(StripPrefix: new([strip]));
                 chain.Add($"{name}-strip");
             }
 
+            if (backend is null)
+            {
+                middlewares[$"{name}-redirect"] = new(RedirectRegex: Redirect(host));
+                routers[name] = new(rule, ["websecure"], NoService, [.. chain, $"{name}-redirect"], Tls(host));
+                return;
+            }
+
             skipVerify |= insecureBackend;
             services[name] = new(new([new(backend.TrimEnd('/'))], insecureBackend ? InsecureTransport : null));
             routers[name] = new(rule, ["websecure"], name, [.. chain], Tls(host));
         }
+    }
+
+    private static RedirectRegex Redirect(ProxyHost host)
+    {
+        var target = host.RedirectTo!.Replace("$", "$$"); // Traefik would read $1 as a part of the match
+        return host.RedirectKeepsPath
+            ? new("^https?://[^/]+(/.*)?$", target.TrimEnd('/') + "${1}", host.RedirectPermanent)
+            : new("^.*$", target, host.RedirectPermanent);
     }
 
     /// <summary>Always explicit. An uploaded certificate needs an empty section; Traefik then selects it by server name.</summary>
@@ -163,7 +212,7 @@ public static class TraefikConfigGenerator
                 problems.Add($"Router {name} has neither the WAF nor the LAN-only middleware.");
             foreach (var middleware in router.Middlewares.Where(m => !FileMiddlewares.Contains(m) && !http.Middlewares.ContainsKey(m)))
                 problems.Add($"Router {name} uses the unknown middleware {middleware}.");
-            if (http.Services?.ContainsKey(router.Service) != true)
+            if (router.Service == NoService ? http.Middlewares.GetValueOrDefault(router.Middlewares[^1])?.RedirectRegex is null : http.Services?.ContainsKey(router.Service) != true)
                 problems.Add($"Router {name} uses the unknown service {router.Service}.");
         }
 

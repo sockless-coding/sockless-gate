@@ -70,7 +70,7 @@ public sealed class ImportHostsModel(GateDbContext db, RoutingChange routing, IO
 
         LeftOut =
         [
-            .. (export.RedirectionHosts ?? []).Select(r => $"Redirection: {string.Join(", ", r.DomainNames ?? [])}"),
+            .. (export.RedirectionHosts ?? []).Where(r => !r.IsComplete).Select(r => $"Redirection: {string.Join(", ", r.DomainNames ?? [])}"),
             .. (export.DeadHosts ?? []).Select(d => $"404 host: {string.Join(", ", d.DomainNames ?? [])}"),
             .. (export.Streams ?? []).Select(s => $"Stream: port {s.IncomingPort}"),
         ];

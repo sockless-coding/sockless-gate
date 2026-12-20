@@ -28,6 +28,86 @@ public sealed class SiteChecks(Stack stack)
     }
 
     [Fact]
+    public async Task A_redirect_sends_visitors_on_and_is_still_protected()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.AddHostAsync("old.example.com", new() { ["Input.BackendUrl"] = "", ["Input.RedirectTo"] = "https://ready.example.com/base" });
+        await Stack.EventuallyAsync("the host redirects", async () => await admin.StatusAsync("https://old.example.com/") == 302);
+        var moved = await admin.GetAsync("https://old.example.com/page?x=1&y=$1");
+        Assert.Equal("https://ready.example.com/base/page?x=1&y=$1", moved.Headers.Location?.ToString());
+        Assert.Equal(403, await admin.StatusAsync("https://old.example.com/.env"));
+        await Stack.EventuallyAsync("Gate shows the host as working", async () =>
+            (await admin.GateAsync("/hosts")).All("tbody tr").Exists(r => r.TextContent.Contains("old.example.com") && r.QuerySelector("td:nth-child(6) .badge.success") is not null));
+    }
+
+    [Fact]
+    public async Task A_sign_in_path_takes_only_a_few_requests_per_minute()
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("limited.example.com");
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/routes/new", "Save route", new() { ["Input.PathPrefix"] = "/login", ["Input.RateLimit"] = "SignIn" });
+        await Stack.EventuallyAsync("the path has its limit", async () =>
+        {
+            for (var i = 0; i < 12; i++)
+                if (await admin.StatusAsync("https://limited.example.com/login") == 429)
+                    return true;
+            return false;
+        });
+        Assert.Equal(200, await admin.StatusAsync("https://limited.example.com/")); // the rest of the site is not affected
+        Assert.Equal(200, await stack.VisitAsync("swede", "https://limited.example.com/login")); // nor is another visitor
+        await Stack.EventuallyAsync("the statistics know why", async () =>
+            (await admin.GateAsync("/blocked")).All("tbody tr").Exists(r => r.TextContent.Contains("/login") && r.TextContent.Contains("Too many requests")));
+    }
+
+    [Fact]
+    public async Task In_maintenance_only_the_LAN_gets_through()
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("works.example.com", new() { ["Input.Maintenance"] = "true" });
+        await Stack.EventuallyAsync("the LAN gets through", async () => await admin.StatusAsync("https://works.example.com/") == 200);
+        Assert.Equal(503, await stack.VisitAsync("swede", "https://works.example.com/"));
+        Assert.Equal(503, await stack.VisitAsync("swede", "https://works.example.com/", "X-Real-Ip: 192.168.1.10", "X-Forwarded-For: 192.168.1.10"));
+        Assert.Contains("Back soon", await stack.ComposeAsync("exec", "-T", "swede", "curl", "-sk", "--connect-to", "::traefik:", "https://works.example.com/any/page"));
+
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/edit", "Save changes", new() { ["Input.Maintenance"] = "false" });
+        await Stack.EventuallyAsync("everyone gets through", async () => await stack.VisitAsync("swede", "https://works.example.com/") == 200);
+        await Stack.EventuallyAsync("it doesn't count as an error", async () =>
+            (await admin.GateAsync(host.Replace("/hosts/", "/overview/"))).All(".stat") is [var requests, _, var errors, ..] &&
+            requests.QuerySelector("strong")!.TextContent != "0" && errors.QuerySelector("strong")!.TextContent == "0");
+    }
+
+    [Fact]
+    public async Task A_sign_in_service_decides_who_gets_in()
+    {
+        var admin = await stack.AdminAsync();
+        async Task<string> ServiceAsync(string name, string address)
+        {
+            await admin.SubmitAsync($"{Stack.GateUrl}/sign-in-services/new", "Save service", new() { ["Input.Name"] = name, ["Input.Address"] = address, ["Input.ResponseHeaders"] = "Remote-User" });
+            return (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent == name).GetAttribute("value")!;
+        }
+
+        // The test site stands in for the service. It agrees to everything, except at /health, which answers with the status it is given.
+        await stack.ComposeAsync("exec", "-T", "traefik", "wget", "-q", "-O-", "--post-data", "401", "http://whoami/health");
+        var refuses = await ServiceAsync("Refuses", "http://whoami/health");
+        var agrees = await ServiceAsync("Agrees", "http://whoami/");
+        var host = await admin.AddHostAsync("closed.example.com", new() { ["Input.SignInServiceId"] = refuses });
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/routes/new", "Save route", new() { ["Input.PathPrefix"] = "/open", ["Input.SkipSignIn"] = "true" });
+        await admin.AddHostAsync("agreed.example.com", new() { ["Input.SignInServiceId"] = agrees });
+        await Stack.EventuallyAsync("the sites are served", async () =>
+            await admin.StatusAsync("https://closed.example.com/open") == 200 && await admin.StatusAsync("https://agreed.example.com/") == 200);
+        Assert.Equal(401, await admin.StatusAsync("https://closed.example.com/"));
+
+        // Nobody can claim to be signed in, whichever way the header is spelled.
+        foreach (var url in (string[])["https://agreed.example.com/", "https://closed.example.com/open"])
+        {
+            var seen = await stack.ComposeAsync("exec", "-T", "swede", "curl", "-sk", "--connect-to", "::traefik:",
+                "-H", "Remote-User: impostor", "-H", "Remote_User: impostor", "-H", "remote.user: impostor", "-H", "Other: visible", url);
+            Assert.Contains("visible", seen);
+            Assert.DoesNotContain("impostor", seen);
+        }
+    }
+
+    [Fact]
     public async Task Gate_itself_is_only_reachable_where_it_should_be()
     {
         var browser = stack.Browser();

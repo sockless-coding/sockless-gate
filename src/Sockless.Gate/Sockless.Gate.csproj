@@ -7,6 +7,7 @@
     <InternalsVisibleTo Include="Sockless.Gate.Tests" />
   </ItemGroup>
   <ItemGroup>
+    <PackageReference Include="MailKit" Version="5.1.1" />
     <PackageReference Include="Microsoft.AspNetCore.Authentication.OpenIdConnect" Version="11.0.1" />
     <PackageReference Include="Microsoft.AspNetCore.Identity.EntityFrameworkCore" Version="11.0.1" />
     <!-- Only to replace the version that OpenIdConnect brings along, which has a known vulnerability. -->
