@@ -54,6 +54,29 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         Assert.Equal(HttpStatusCode.NotFound, (await _app.Browser().SendAsync(request, Ct)).StatusCode);
     }
 
+    [Theory]
+    [InlineData("/css/site.css")]
+    [InlineData("/icons.svg")]
+    [InlineData("/fonts/raleway-variable.woff2")]
+    public async Task Browsers_may_keep_static_files_while_signed_in(string path)
+    {
+        var browser = await _app.SignedInAsync(Role.Viewer);
+        var response = await browser.GetAsync(path, Ct);
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        Assert.False(response.Headers.CacheControl?.NoStore);
+        Assert.False(response.Headers.Contains("Set-Cookie"));
+        Assert.True(response.Headers.Contains("Content-Security-Policy"));
+    }
+
+    [Fact]
+    public async Task Htmx_keeps_no_page_content_in_the_browser()
+    {
+        var html = await (await _app.SignedInAsync(Role.Viewer)).GetStringAsync("/hosts", Ct);
+        var config = html.Split("<meta name=\"htmx-config\" content='")[1].Split('\'')[0];
+        Assert.Equal(0, JsonDocument.Parse(config).RootElement.GetProperty("historyCacheSize").GetInt32());
+        Assert.False(JsonDocument.Parse(config).RootElement.GetProperty("allowEval").GetBoolean());
+    }
+
     [Fact]
     public async Task Only_the_listed_endpoints_are_anonymous()
     {

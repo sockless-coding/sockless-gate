@@ -1,4 +1,4 @@
-// Draws every <canvas data-chart>. Colours and fonts come from the theme's CSS variables.
+// Draws every <canvas data-chart>, also in content that htmx puts in later. Colours and fonts come from the theme's CSS variables.
 (() => {
   const style = getComputedStyle(document.documentElement);
   const token = name => style.getPropertyValue(name).trim();
@@ -30,7 +30,10 @@
   };
 
   const draw = () => {
+    for (const chart of Object.values(Chart.instances))
+      if (!chart.canvas.isConnected) chart.destroy();
     for (const canvas of document.querySelectorAll('canvas[data-chart]')) {
+      if (Chart.getChart(canvas)) continue;
       const data = JSON.parse(canvas.dataset.chart);
       const line = data.type === 'line';
       const last = data.values.length - 1; // still running, so it is always lower than it will be
@@ -70,5 +73,6 @@
   };
 
   // Canvas text doesn't update when a font arrives later.
-  document.fonts.load('11px "Roboto Mono"').finally(draw);
+  const font = document.fonts.load('11px "Roboto Mono"').catch(() => {});
+  htmx.onLoad(() => font.then(draw));
 })();

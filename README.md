@@ -219,4 +219,4 @@ On GitHub, choose **Actions**, **Release**, then **Run workflow** on `main`. It 
 
 ## Licence
 
-MIT. The fonts in `wwwroot/fonts` are under the SIL Open Font License, and the icons are [Heroicons](https://heroicons.com) (MIT). Charts use [Chart.js](https://www.chartjs.org) (MIT).
+MIT. The fonts in `wwwroot/fonts` are under the SIL Open Font License, and the icons are [Heroicons](https://heroicons.com) (MIT). Charts use [Chart.js](https://www.chartjs.org) (MIT), and pages are loaded with [htmx](https://htmx.org) (0BSD).

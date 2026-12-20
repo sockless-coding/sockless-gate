@@ -170,7 +170,9 @@ app.UseAuthentication();
 app.UseAuthorization();
 
 // Anonymous on purpose: the sign-in page needs its styles, and the health check reveals nothing.
-app.MapStaticAssets().AllowAnonymous();
+// ShortCircuit skips sign-in for static files. It renews the session cookie on every request, and a response that does so is
+// marked no-store: browsers would load every style, font and icon again on every page.
+app.MapStaticAssets().AllowAnonymous().ShortCircuit();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 GetConfig.Map(app);
 app.MapRazorPages().WithStaticAssets();

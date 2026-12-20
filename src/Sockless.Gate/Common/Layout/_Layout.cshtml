@@ -12,10 +12,18 @@
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
     <link rel="stylesheet" href="~/css/workshop.css">
     <link rel="stylesheet" href="~/css/site.css">
+    @* No page content in the browser's storage (historyCacheSize), nothing the content security policy blocks, and
+       no delay before links in new content work (defaultSettleDelay). *@
+    <meta name="htmx-config" content='{"historyCacheSize":0,"defaultSettleDelay":0,"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"scrollIntoViewOnBoost":false}'>
+    <script src="~/js/htmx.min.js" defer></script>
+    <script src="~/js/navigation.js" defer></script>
+    <script src="~/js/chart.umd.min.js" defer></script>
+    <script src="~/js/charts.js" defer></script>
 </head>
 <body>
 <a class="skip-link" href="#main-content">Skip to main content</a>
-<div class="shell">
+<div class="loading" id="loading" aria-hidden="true"></div>
+<div class="shell" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML" hx-sync="this:replace" hx-indicator="#loading">
     <header class="sidebar">
         <a class="brand" href="/overview"><img src="~/favicon.svg" alt=""><span><strong>Sockless</strong><span>Gate</span></span></a>
         <nav class="nav" aria-label="Main">
@@ -51,12 +59,12 @@
         </nav>
         <nav class="nav account" aria-label="Account">
             <a href="/account/password" aria-current="@Current("Account")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#user-circle"/></svg>@User.Identity?.Name</a>
-            <form method="post" action="/sign-out" asp-antiforgery="true"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
+            <form method="post" action="/sign-out" asp-antiforgery="true" hx-boost="false"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
         </nav>
     </header>
     <div class="column">
         <div class="topbar"><p>@(section ?? "Sockless Gate")</p></div>
-        <main class="content" id="main-content" tabindex="-1">
+        <main class="content" id="main-content" tabindex="-1" hx-history-elt>
             @if (TempData["Notice"] is string notice)
             {
                 <p class="callout success" role="status">@notice</p>

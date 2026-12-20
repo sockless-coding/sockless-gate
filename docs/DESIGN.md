@@ -75,7 +75,10 @@ One deployable project to start with.
 
 ### UI and database
 
-- **Razor Pages.** Each page and its handler sit together in their slice. No client-side framework.
+- **Razor Pages.** Each page and its handler sit together in their slice.
+- **htmx** loads links and forms inside the signed-in pages and replaces only the content, so the menu stays in place. Handlers always return whole pages and know nothing about it; everything also works without script. There is no other client-side framework.
+  - `wwwroot/js/navigation.js` falls back to a normal page load when the answer is an error, the sign-in page, or has another menu or other files than the open page (changed role, updated Gate). Signing in and out are always normal page loads.
+  - htmx's history cache is off. It would keep page content, such as visitors' addresses and recovery codes, in the browser's storage. Back and Forward fetch the page again.
 - **PostgreSQL.** Handles steady statistics writes next to config reads.
 
 ### Sign-in
@@ -410,6 +413,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **Client IPs:** geo rules and bans are only right if Traefik sees the real client address. Any proxy in front needs trusted-IP settings.
 - **OWASP CRS collections:** `crowdsecurity/appsec-crs` runs out of band but bans an IP after repeated violations. The Strict levels load the rule itself (`crowdsecurity/crs-4.31`) instead. In that version allowed methods are written as `|GET| |POST|`; another format refuses every request.
 - **Traefik is case-sensitive about paths and ASP.NET Core is not.** A rule that keeps a path of Gate out needs `PathRegexp` with `(?i)`.
+- **The session cookie is renewed on every request**, and ASP.NET Core marks such a response `no-store`. Static files therefore skip sign-in (`ShortCircuit`). Otherwise browsers load them again on every page, and the icons blink.
 - **Private addresses are never banned** by CrowdSec's default whitelist. Test bans with public ones.
 - **Nginx Proxy Manager's host list leaves out the certificate's details**, such as the DNS challenge, even when asked to expand it. The certificate list has them.
 - **Traefik starts with a DNS provider that doesn't exist**, with missing tokens and with unknown settings. "It started" says little.
