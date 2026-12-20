@@ -8,7 +8,7 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
 - **Bans:** who CrowdSec keeps out and why. Ban an address yourself, or lift a ban.
 - **Your own firewall rules**, on top of the built-in ones.
-- **Roles and audit log:** Viewer, Operator and Admin, and a record of every change.
+- **Roles and audit log:** Viewer, Operator and Admin, and a record of every change. Admins can undo one.
 
 Sockless Gate is never in the request path. Traefik polls it for configuration and keeps serving if it is down.
 

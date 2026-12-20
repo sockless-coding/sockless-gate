@@ -57,7 +57,7 @@ src/Sockless.Gate/
     TraefikConfig/    GetConfig (polled by Traefik), generation, final check
     Users/            users and roles
     Auth/             setup, sign in, sign out, change password
-    Audit/            audit log
+    Audit/            audit log, undoing a change
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
     Decisions/        list, add and lift bans
@@ -153,7 +153,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | Restart Traefik, reload CrowdSec, update containers | no | no | yes |
 | Change general settings | no | no | yes |
 | Manage users and roles | no | no | yes |
-| Read the audit log | no | no | yes |
+| Read the audit log, and undo changes | no | no | yes |
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
@@ -324,6 +324,16 @@ A host either has a backend or redirects to another address. It keeps its certif
 - Redirections become hosts that redirect. The scheme "auto" becomes https.
 - The certificate suggestion keeps today's kind of challenge. LAN-only hosts get the DNS challenge.
 - A path is taken over when its prefix is kept or removed. Regular expressions and other rewrites are listed for the user instead.
+
+### Undoing a change
+
+In the audit log, an Admin can put a host, access policy, sign-in service or firewall rule back to how it was before a change, also after it was deleted (`Features/Audit/RestoreVersion`).
+
+- The version comes from the entry's `Before`, so a snapshot must have every stored setting. A test checks that. Settings that are newer than the entry get their default.
+- It goes through `RoutingChange` like any other change: the same rules apply, and it gets an audit entry that can be undone too. If a policy or certificate it needs is gone, it is refused.
+- The page first shows what will be different. Later changes to the same thing are undone with it.
+- Certificates, issuers, users and settings are left out. The log never has their keys, and settings are one form.
+- Entries from before snapshots had an `Id` can't be restored.
 
 ### Managing Traefik and CrowdSec from the UI
 

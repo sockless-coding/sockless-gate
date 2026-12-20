@@ -37,7 +37,7 @@ public sealed class AccessPolicy
         var count => $", plus {count} address ranges",
     };
 
-    public object Snapshot() => new { Name, Kind = Kind.ToString(), Countries, AllowedRanges };
+    public object Snapshot() => new { Id, Name, Kind = Kind.ToString(), Countries, AllowedRanges };
 }
 
 public static class CountryCodes

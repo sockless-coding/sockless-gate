@@ -9,7 +9,7 @@ public sealed partial class RuleException
     public const int MaxPerHost = 30;
 
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid HostId { get; init; }
+    public Guid HostId { get; set; }
 
     /// <summary>An OWASP rule number, or the full name of a CrowdSec rule.</summary>
     public required string Rule { get; set; }
@@ -20,7 +20,7 @@ public sealed partial class RuleException
 
     public string ShortRule => Rule.Replace(CrowdSecPrefix, "");
 
-    public object Snapshot() => new { Rule, PathPrefix };
+    public object Snapshot() => new { Id, Rule, PathPrefix, Description };
 
     private const string CrowdSecPrefix = "crowdsecurity/";
 

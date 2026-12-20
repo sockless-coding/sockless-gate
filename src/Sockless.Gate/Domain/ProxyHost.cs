@@ -55,7 +55,7 @@ public sealed class ProxyHost
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
+        Id, Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),
@@ -66,7 +66,7 @@ public sealed class ProxyHost
 public sealed class HostRoute
 {
     public Guid Id { get; init; } = Guid.NewGuid();
-    public Guid HostId { get; init; }
+    public Guid HostId { get; set; }
     public required string PathPrefix { get; set; }
     public required string BackendUrl { get; set; }
     public bool SkipBackendTlsVerify { get; set; }
@@ -83,5 +83,5 @@ public sealed class HostRoute
 
     public string RouterName(ProxyHost host) => $"{host.RouterName}-{Id.ToString("N")[..8]}";
 
-    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString(), SkipSignIn };
+    public object Snapshot() => new { Id, PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString(), SkipSignIn };
 }
