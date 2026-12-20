@@ -24,6 +24,11 @@ a:hover { color: var(--sl-accent-hover); text-decoration: underline; }
 .skip-link { position: absolute; left: -999px; top: var(--sl-space-sm); z-index: 10; padding: var(--sl-space-sm) var(--sl-space-md); background: var(--sl-surface); border: 1px solid var(--sl-accent); }
 .skip-link:focus { left: var(--sl-space-sm); }
 
+/* Appears only when a page takes a while, because the browser shows nothing itself when htmx loads it. */
+.loading { position: fixed; inset: 0 0 auto; z-index: 10; height: 2px; background: var(--sl-accent); opacity: 0; transform: scaleX(0); transform-origin: left; pointer-events: none; }
+.loading.htmx-request { opacity: 1; transform: scaleX(0.9); transition: opacity 0s 0.3s, transform 8s ease-out 0.3s; }
+@media (prefers-reduced-motion: reduce) { .loading.htmx-request { transform: none; transition: opacity 0s 0.3s; } }
+
 /* Shell */
 .shell { display: grid; grid-template-columns: 16rem 1fr; height: 100vh; overflow: hidden; }
 .sidebar { display: flex; flex-direction: column; overflow-y: auto; background: var(--sl-surface); border-right: 1px solid color-mix(in srgb, var(--sl-accent) 10%, transparent); }

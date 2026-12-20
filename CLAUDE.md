@@ -34,7 +34,7 @@ It must be followed. Read it before any UI work. If it isn't reachable, or the p
 
 ## Stack
 
-- Razor Pages, rooted at `Features/`. Plain server-rendered forms; no client-side framework and no inline script or style (the CSP blocks them).
+- Razor Pages, rooted at `Features/`. Server-rendered pages and forms, which also work without script. htmx (`hx-boost` in `_Layout.cshtml`) loads them without a full page load; no other client-side framework, and no inline script or style (the CSP blocks them). Scripts go in the layout, not in a page: htmx doesn't run scripts in the content it puts in.
 - PostgreSQL through EF Core. Migrations are checked in.
 - ASP.NET Core Identity for local accounts, and optionally an OpenID Connect provider and Active Directory. Keep sign-in separate from authorization: the rest only looks at the role.
 - Everything ships as containers through `deploy/compose.yaml`. The app must run as a non-root user and must not need the Docker socket.
