@@ -129,8 +129,8 @@ public sealed class CollectStatistics(
         var hosts = await db.Hosts.AsNoTracking().Include(h => h.Routes).ToListAsync(ct);
         var access = await db.AccessPolicies.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Kind, ct);
         return hosts.SelectMany(h => h.Routes
-                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.AccessPolicyId])))
-                .Append((Name: h.RouterName, Info: new(h.Id, access[h.AccessPolicyId]))))
+                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.AccessPolicyId], (r.RateLimit ?? h.RateLimit) != RateLimit.Off, h.Maintenance)))
+                .Append((Name: h.RouterName, Info: new(h.Id, access[h.AccessPolicyId], h.RateLimit != RateLimit.Off, h.Maintenance))))
             .ToDictionary(r => r.Name, r => r.Info);
     }
 
@@ -150,7 +150,7 @@ public sealed class CollectStatistics(
                 totals[key] = values = new long[10]; // requests, bytes, eight response time columns
             values[0]++;
             values[1] += line.Bytes;
-            if (line.Milliseconds is { } time && !Outcomes.Blocked.Contains(line.Outcome))
+            if (line.Milliseconds is { } time && line.Outcome != Outcome.Maintenance && !Outcomes.Blocked.Contains(line.Outcome))
             {
                 var column = Array.FindIndex(TrafficBucket.TimeLimits, limit => time <= limit);
                 values[2 + (column < 0 ? TrafficBucket.TimeLimits.Length : column)]++;

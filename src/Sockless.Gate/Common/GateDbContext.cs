@@ -36,6 +36,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(h => h.CertificateSource).HasConversion<string>();
             e.Property(h => h.CrowdSecOutage).HasConversion<string>();
             e.Property(h => h.FirewallLevel).HasConversion<string>().HasDefaultValue(FirewallLevel.Standard);
+            e.Property(h => h.RateLimit).HasConversion<string>().HasDefaultValue(RateLimit.Off);
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(h => h.Exceptions).WithOne().HasForeignKey(x => x.HostId).OnDelete(DeleteBehavior.Cascade);
@@ -51,6 +52,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         {
             e.ToTable("HostRoutes");
             e.Property(r => r.Id).ValueGeneratedNever();
+            e.Property(r => r.RateLimit).HasConversion<string>();
             e.HasIndex(r => new { r.HostId, r.PathPrefix }).IsUnique();
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(r => r.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
         });

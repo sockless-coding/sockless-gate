@@ -23,12 +23,16 @@ public sealed class ProxyHost
     public bool RedirectPermanent { get; set; }
     public bool Enabled { get; set; } = true;
 
+    /// <summary>Visitors from outside get a page that says so. The local network still reaches the site, to work on it.</summary>
+    public bool Maintenance { get; set; }
+
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
     public FirewallLevel FirewallLevel { get; set; }
 
     /// <summary>Null means the general setting applies.</summary>
     public OutageAction? CrowdSecOutage { get; set; }
+    public RateLimit RateLimit { get; set; }
     public bool SecureHeaders { get; set; } = true;
     public bool Compress { get; set; }
 
@@ -48,7 +52,7 @@ public sealed class ProxyHost
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
+        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),
@@ -68,7 +72,10 @@ public sealed class HostRoute
     /// <summary>Null means the host's own access policy applies.</summary>
     public Guid? AccessPolicyId { get; set; }
 
+    /// <summary>Null means the host's own limit applies. Either way the path counts by itself.</summary>
+    public RateLimit? RateLimit { get; set; }
+
     public string RouterName(ProxyHost host) => $"{host.RouterName}-{Id.ToString("N")[..8]}";
 
-    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId };
+    public object Snapshot() => new { PathPrefix, BackendUrl, SkipBackendTlsVerify, StripPrefix, AccessPolicyId, RateLimit = RateLimit?.ToString() };
 }

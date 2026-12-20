@@ -320,17 +320,21 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
         var fields = BrowserExtensions.HostFields("wiki.example.com\ndocs.example.com");
         fields["Input.AccessPolicyId"] = policy.Id.ToString();
         fields["Input.FirewallLevel"] = "StrictNextcloud";
+        fields["Input.Maintenance"] = "true";
         Assert.Equal(HttpStatusCode.Redirect, (await admin.SubmitAsync($"{host}/edit", fields)).StatusCode);
 
         var route = await admin.SubmitAsync($"{host}/routes/new", new()
         {
-            ["Input.PathPrefix"] = "admin/", ["Input.BackendUrl"] = "http://192.0.2.41", ["Input.AccessPolicyId"] = AccessPolicy.LanOnlyId.ToString(),
+            ["Input.PathPrefix"] = "admin/", ["Input.BackendUrl"] = "http://192.0.2.41", ["Input.AccessPolicyId"] = AccessPolicy.LanOnlyId.ToString(), ["Input.RateLimit"] = "SignIn",
         });
         Assert.Equal(HttpStatusCode.Redirect, route.StatusCode);
+        Assert.Contains("Visitors from outside see the maintenance page", await admin.GetStringAsync(host, Ct));
+        Assert.Contains("Limit: Sign-in page", await admin.GetStringAsync(host, Ct));
 
         var config = await ConfigAsync();
         Assert.Equal(2, Rules(config).Length);
         Assert.Contains("lan-only@file", config.ToString());
+        Assert.Contains("gate-limit-signin", config.ToString());
         Assert.Contains("geo-allow-dk-se", config.ToString());
         Assert.Equal(2, System.Text.RegularExpressions.Regex.Count(config.ToString(), "waf-strict-nextcloud@file")); // the path route follows its host
         Assert.Contains("Strict for Nextcloud", await admin.GetStringAsync(host, Ct));

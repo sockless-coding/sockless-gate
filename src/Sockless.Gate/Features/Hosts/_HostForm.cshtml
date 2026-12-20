@@ -83,6 +83,14 @@
             <p class="hint">Only matters while the firewall is on. Geo and LAN-only rules always apply.</p>
             <field-error for="Input.CrowdSecOutage" />
         </div>
+        <div class="field">
+            <label asp-for="Input.RateLimit">Limit for each visitor</label>
+            <select asp-for="Input.RateLimit">
+                @foreach (var limit in Enum.GetValues<RateLimit>().Where(l => l != RateLimit.SignIn || Model.Input.RateLimit == l)) { <option value="@limit">@limit.Label()</option> }
+            </select>
+            <p class="hint">Visitors above it get an error until they slow down. To protect a sign-in page, add a path route for it afterwards. People behind one address share a limit.</p>
+            <field-error for="Input.RateLimit" />
+        </div>
         </div>
         <fieldset>
             <legend>Features</legend>
@@ -118,5 +126,11 @@
         <input asp-for="Input.Enabled" type="checkbox">
         <label asp-for="Input.Enabled">Serve this host</label>
         <p class="hint">Turn off to keep the settings without serving the site.</p>
+    </div>
+    <div class="check">
+        <input asp-for="Input.Maintenance" type="checkbox">
+        <label asp-for="Input.Maintenance">Maintenance</label>
+        <p class="hint">Visitors see a page that says the site is back soon. The local network still gets in, so you can work on it.</p>
+        <field-error for="Input.Maintenance" />
     </div>
 </section>

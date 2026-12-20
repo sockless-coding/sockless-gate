@@ -236,7 +236,9 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 | Country | No origin status, 403, `request_X-Geoblock-Decision` starts with `block:`, and the router has a geo policy |
 | Firewall | No origin status and `downstream_X-Gate-Remediation` is set |
 | Banned address | The same, with status 429. Also covers visitors refused because CrowdSec was down; the plugin doesn't tell these apart |
+| Maintenance | Status 503 on a host in maintenance. Traefik logs it like an answer of the backend |
 | Outside the LAN | No origin status, 403, and the router is LAN-only |
+| Too many requests | No origin status, 429, no `downstream_X-Gate-Remediation`, and the router has a limit |
 
 - The bouncer reports `ban` for both firewall blocks and bans. `remediationStatusCode: 429` applies to bans only, and that is what tells them apart.
 - Visitors and backends can send these headers themselves. "No origin status" means the request never reached the backend, so one of our middlewares must have answered it.
@@ -273,6 +275,24 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **Bans** (`/bans`, Operators and Admins): bans decided on this server, with reason and time left. The community blocklist is left out. Lifting a ban ends all bans of that address or range; Traefik follows within a minute. The audit log gets a shortened address, because it is kept for good.
 - An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
 - **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
+
+### Limits per visitor
+
+Traefik's `rateLimit`, chosen from three fixed sizes (`Domain/RateLimit`) per host, with an own choice per path route.
+
+- It comes after the access policy and before the WAF, because refusing a request is less work than inspecting it.
+- Traefik counts per router, so hosts and path routes don't share a count although they share the middleware.
+- An IPv6 visitor is a /64. A single address would be no limit at all, because one connection usually has that many.
+- The counts are in Traefik's memory, and start again when it restarts.
+
+### Maintenance
+
+A host in maintenance shows a page to visitors from outside and stays open for the LAN.
+
+- Gate is never in the request path, so it can't serve the page. A small container, `pages`, does (busybox, read-only, on the internal network). If it is down, visitors still don't get through, and see "Bad Gateway".
+- `maintenance@file` refuses everyone outside the LAN with status 510, and turns exactly that status into the page with status 503. It comes first; the normal protection follows for those who get through.
+- The LAN ranges are the ones of `lan-only`, so they are only written down once.
+- LAN-only hosts and path routes don't get it. The LAN would always pass, and outsiders don't need to know.
 
 ### Redirects
 
@@ -335,8 +355,8 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL or redirect, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
-- **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
+- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance, access policy, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
+- **HostRoute**: path, backend URL, strip prefix, optional access policy and limit of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
 - **RuleException**: host, rule, path, description

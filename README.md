@@ -3,7 +3,7 @@
 A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](https://www.crowdsec.net/). Add a site, choose who can reach it and which protection it gets, and pick its certificate, all from a LAN-only web page.
 
 - **Hosts and routes:** hostnames, aliases and path routes, each with its own backend. A host can also redirect to another address.
-- **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
+- **Protection per host:** web application firewall, geo rules, LAN-only access, limits per visitor, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
 - **Bans:** who CrowdSec keeps out and why. Ban an address yourself, or lift a ban.
@@ -135,6 +135,22 @@ Strict can refuse normal use, such as saving a page that contains code. Try the 
 
 Admins can also add rules of their own under **Firewall rules**, for example to refuse an old admin page. CrowdSec checks a rule before using it.
 
+## Limits per visitor
+
+A host can limit how many requests each visitor makes, and a path route can have a limit of its own. The main use is a sign-in page, where it stops someone from trying thousands of passwords:
+
+1. Find the path that the sign-in form is sent to, for example with the network tab of your browser's developer tools.
+2. On the host's page, choose **Add route**, enter that path and keep the backend.
+3. Choose the limit for a sign-in page.
+
+Refused requests are listed under **Blocked requests** as "Too many requests". Everyone behind one address, such as an office, shares a limit.
+
+## Maintenance
+
+While you work on a site, turn on **Maintenance** for its host. Visitors from outside then get a page that says it is back soon, with the status 503, which search engines understand. The local network still reaches the site.
+
+To change the page, edit `deploy/pages/maintenance.html`. It works at once, without a restart.
+
 ## Update and restart from Sockless Gate
 
 Optional. [Sockless Port](https://github.com/sockless-coding/sockless-port) can update and restart these containers when you ask for it in Sockless Gate, which has no Docker access itself.
@@ -180,6 +196,7 @@ docker compose up -d
 
 - **The checkout** brings the matching Traefik and CrowdSec files. Git keeps your own edits, and stops if a release changed the same file.
 - **Your `traefik/traefik.yml`** isn't touched. For visited pages and referring sites in the statistics, an installation from before they were added needs two more lines under `accessLog`, `fields`, `headers`, `names`, as in `traefik.example.yml`: `Sec-Fetch-Dest: keep` and `Referer: keep`. Then run `docker compose restart traefik`.
+- **Maintenance pages** come from a new container, `pages`, which `docker compose up -d` starts. Then run `docker compose kill -s HUP traefik`, so that Traefik reads its changed files.
 - **The admin page moved to its own port.** An installation from before that needs three changes, before `docker compose pull`:
   1. In `.env`, add `GATE_ADDRESS=` with this server's LAN address.
   2. In `traefik/traefik.yml`, add the entry point `admin`, as in `traefik.example.yml`.

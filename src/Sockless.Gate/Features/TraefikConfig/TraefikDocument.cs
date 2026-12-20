@@ -23,7 +23,10 @@ public sealed record Server(string Url);
 public sealed record ServersTransport(bool InsecureSkipVerify);
 
 public sealed record Middleware(Compress? Compress = null, StripPrefix? StripPrefix = null, PluginSection? Plugin = null, HeadersSection? Headers = null,
-    RedirectRegex? RedirectRegex = null);
+    RedirectRegex? RedirectRegex = null, RateLimitSection? RateLimit = null);
+public sealed record RateLimitSection(int Average, string Period, int Burst, SourceCriterion SourceCriterion);
+public sealed record SourceCriterion(IpStrategy IpStrategy);
+public sealed record IpStrategy([property: JsonPropertyName("ipv6Subnet")] int Ipv6Subnet);
 public sealed record RedirectRegex(string Regex, string Replacement, bool Permanent);
 public sealed record HeadersSection(Dictionary<string, string> CustomRequestHeaders);
 public sealed record Compress(string[] Encodings);

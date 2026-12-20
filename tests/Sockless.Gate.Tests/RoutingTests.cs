@@ -7,7 +7,7 @@ namespace Sockless.Gate.Tests;
 
 public class RoutingTests
 {
-    private static readonly RoutingLimits Limits = new(["gate.example.com"], ["gate", "traefik"]);
+    private static readonly RoutingLimits Limits = new(["gate.example.com"], ["gate", "traefik", "pages"]);
 
     private static readonly AccessPolicy Public = new() { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public };
     private static readonly AccessPolicy Lan = new() { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly };
@@ -260,6 +260,7 @@ public class RoutingTests
     [InlineData("http://user:pass@192.0.2.1")]
     [InlineData("http://192.0.2.1/path")]
     [InlineData("http://gate:8080")]
+    [InlineData("http://pages:8080")]
     [InlineData("http://TRAEFIK:8081")]
     [InlineData("http://127.0.0.1:8080")]
     [InlineData("http://localhost")]
@@ -270,6 +271,42 @@ public class RoutingTests
         var host = Host();
         host.BackendUrl = url;
         Assert.NotEmpty(Problems(host));
+    }
+
+    [Fact]
+    public void Rate_limits_come_before_the_firewall_and_paths_can_have_their_own()
+    {
+        var host = Host();
+        host.RateLimit = RateLimit.Normal;
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/login", BackendUrl = "http://192.0.2.1", RateLimit = RateLimit.SignIn });
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/api", BackendUrl = "http://192.0.2.1", RateLimit = RateLimit.Off });
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/same", BackendUrl = "http://192.0.2.1" });
+        var document = TraefikConfigGenerator.Generate(State(host));
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+
+        string? LimitOf(string path) => document.Http.Routers!.Values.Single(r => r.Rule.EndsWith(path)).Middlewares.SingleOrDefault(m => m.StartsWith("gate-limit-"));
+        Assert.Equal("gate-limit-signin", LimitOf("`/login/`))"));
+        Assert.Null(LimitOf("`/api/`))"));
+        Assert.Equal("gate-limit-normal", LimitOf("`/same/`))"));
+        Assert.Equal(["geo-enrich@file", "gate-limit-normal", "waf@file"], document.Http.Routers![host.RouterName].Middlewares[..3]);
+        Assert.Equal("""{"rateLimit":{"average":10,"period":"60s","burst":10,"sourceCriterion":{"ipStrategy":{"ipv6Subnet":64}}}}""",
+            JsonSerializer.Serialize(document.Http.Middlewares["gate-limit-signin"], GetConfig.Json));
+    }
+
+    [Fact]
+    public void Maintenance_comes_first_and_leaves_the_protection_in_place()
+    {
+        var host = Host(policy: Nordic);
+        host.Maintenance = true;
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/lan", BackendUrl = "http://192.0.2.1", AccessPolicyId = Lan.Id });
+        Assert.Empty(Problems(host));
+        var document = TraefikConfigGenerator.Generate(State(host));
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+        Assert.Equal(["maintenance@file", "geo-enrich@file", "geo-allow-dk-se", "waf@file"], document.Http.Routers![host.RouterName].Middlewares[..4]);
+        Assert.Equal("lan-only@file", document.Http.Routers[host.Routes[0].RouterName(host)].Middlewares[0]); // not told to outsiders
+
+        host.AccessPolicyId = Lan.Id;
+        Assert.Contains("maintenance page", Assert.Single(Problems(host)));
     }
 
     private static ProxyHost Redirecting(string target, bool keepsPath = true)

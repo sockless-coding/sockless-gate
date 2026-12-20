@@ -69,6 +69,8 @@ public sealed partial class RoutingState
                 CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
             CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
             CheckCertificate(host, Add);
+            if (host.Maintenance && Policy(host.AccessPolicyId)?.Kind == AccessKind.LanOnly)
+                Add(nameof(host.Maintenance), "A LAN-only host can't show a maintenance page, because the local network always gets through. Turn the host off instead.");
 
             foreach (var route in host.Routes)
             {

@@ -121,6 +121,18 @@ services:
       prepare: { condition: service_completed_successfully }
     networks: [control, data]
 
+  # Serves pages/ to Traefik, for hosts in maintenance. Not part of gate, which sites must never depend on.
+  pages:
+    image: busybox:1.37
+    command: httpd -f -p 8080 -h /www
+    restart: unless-stopped
+    read_only: true
+    user: "65534:65534"
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    volumes: [./pages:/www:ro]
+    networks: [control]
+
   db:
     image: postgres:18
     restart: unless-stopped

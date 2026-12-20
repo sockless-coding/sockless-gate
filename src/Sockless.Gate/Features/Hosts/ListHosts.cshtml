@@ -39,7 +39,7 @@ else
                         @if (row.Policy.Kind == AccessKind.LanOnly) { <span class="badge success">LAN</span> }
                     </td>
                     <td>@row.Certificate</td>
-                    <td><span class="badge @row.Status.Tone" title="@row.Status.Detail">@row.Status.Label</span></td>
+                    <td><span class="badge @row.Status.Tone" title="@row.Status.Detail">@row.Status.Label</span>@if (row.Host is { Enabled: true, Maintenance: true }) { <text> </text><span class="badge warning">Maintenance</span> }</td>
                     @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@row.Host.Id/edit" aria-label="Edit @row.Host.Name">Edit</a></td> }
                 </tr>
             }

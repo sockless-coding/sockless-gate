@@ -57,12 +57,13 @@ FROM (
     FROM sample_step s CROSS JOIN sample_host h CROSS JOIN sample_country c
     WHERE c.code <> 'LAN' AND (h.kind = 'AllowCountries' AND c.code <> ALL(h.countries) OR h.kind = 'BlockCountries' AND c.code = ANY(h.countries))
     UNION ALL
-    -- 3 Firewall and 4 Banned. The first host was attacked nine hours ago and a week ago; the bans come right after.
+    -- 3 Firewall, 4 Banned and 6 RateLimited. The first host was attacked nine hours ago and a week ago; the bans come right after.
     SELECT s.at, s.length, h.id, h.number, o.outcome, c.code,
         s.hours * c.attacks * CASE o.outcome
+            WHEN 6 THEN 1
             WHEN 3 THEN CASE WHEN h.number = 1 AND (s.age BETWEEN 8 AND 9 OR s.age BETWEEN 168 AND 170) THEN 250 ELSE 5 END
             ELSE CASE WHEN h.number = 1 AND (s.age BETWEEN 6 AND 8 OR s.age BETWEEN 165 AND 168) THEN 120 ELSE 2 END END
-    FROM sample_step s CROSS JOIN sample_host h CROSS JOIN sample_country c CROSS JOIN (VALUES (3), (4)) AS o (outcome)
+    FROM sample_step s CROSS JOIN sample_host h CROSS JOIN sample_country c CROSS JOIN (VALUES (3), (4), (6)) AS o (outcome)
     WHERE h.waf AND c.attacks > 0 AND CASE h.kind
         WHEN 'LanOnly' THEN false
         WHEN 'AllowCountries' THEN c.code = ANY(h.countries)
@@ -72,6 +73,11 @@ FROM (
     -- 5 OutsideLan, where no country is looked up
     SELECT s.at, s.length, h.id, h.number, 5, '', 0.7 * s.hours
     FROM sample_step s CROSS JOIN sample_host h WHERE h.kind = 'LanOnly'
+    UNION ALL
+    -- 7 Maintenance, for two hours four days ago. Nobody on the LAN sees that page.
+    SELECT s.at, s.length, h.id, h.number, 7, c.code, h.per_hour * s.load * c.visits
+    FROM sample_step s CROSS JOIN sample_host h CROSS JOIN sample_country c
+    WHERE h.kind <> 'LanOnly' AND c.code <> 'LAN' AND s.age BETWEEN 100 AND 102
 ) e;
 DELETE FROM sample WHERE requests = 0;
 
@@ -127,12 +133,12 @@ SELECT r.at, r.host, r.outcome,
     CASE WHEN r.outcome = 5 THEN '192.0.2.' || 1 + floor(20 * r.who)::int ELSE '203.0.113.' || 1 + c.number * 20 + floor(20 * r.who)::int END,
     r.country,
     CASE WHEN r.outcome IN (3, 4) THEN p.method ELSE 'GET' END,
-    CASE WHEN r.outcome IN (3, 4) THEN p.path ELSE (ARRAY['/', '/', '/login', '/favicon.ico', '/robots.txt'])[1 + floor(5 * r.what)::int] END,
+    CASE WHEN r.outcome IN (3, 4) THEN p.path WHEN r.outcome = 6 THEN '/login' ELSE (ARRAY['/', '/', '/login', '/favicon.ico', '/robots.txt'])[1 + floor(5 * r.what)::int] END,
     CASE WHEN r.outcome = 3 THEN p.rule END
 FROM (
     SELECT s.at + s.length * random() AS at, s.host, s.outcome, s.country, power(random(), 3) AS who, random() AS what
     FROM sample s CROSS JOIN LATERAL generate_series(1, s.requests)
-    WHERE s.outcome >= 2 AND s.at >= now() - interval '14 days'
+    WHERE s.outcome BETWEEN 2 AND 6 AND s.at >= now() - interval '14 days'
 ) r
 LEFT JOIN sample_country c ON c.code = r.country
 JOIN sample_probe p ON p.number = floor(7 * r.what)::int

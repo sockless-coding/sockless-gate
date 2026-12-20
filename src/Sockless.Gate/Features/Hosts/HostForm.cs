@@ -24,12 +24,15 @@ public sealed class HostInput : IValidatableObject
     public bool RedirectKeepsPath { get; set; } = true;
     public bool RedirectPermanent { get; set; }
     public bool Enabled { get; set; } = true;
+    public bool Maintenance { get; set; }
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
     [EnumDataType(typeof(FirewallLevel))]
     public FirewallLevel FirewallLevel { get; set; }
     [EnumDataType(typeof(OutageAction))]
     public OutageAction? CrowdSecOutage { get; set; }
+    [EnumDataType(typeof(RateLimit))]
+    public RateLimit RateLimit { get; set; }
     public bool SecureHeaders { get; set; } = true;
     public bool Compress { get; set; }
 
@@ -47,10 +50,12 @@ public sealed class HostInput : IValidatableObject
         RedirectKeepsPath = host.RedirectKeepsPath,
         RedirectPermanent = host.RedirectPermanent,
         Enabled = host.Enabled,
+        Maintenance = host.Maintenance,
         AccessPolicyId = host.AccessPolicyId,
         WafEnabled = host.WafEnabled,
         FirewallLevel = host.FirewallLevel,
         CrowdSecOutage = host.CrowdSecOutage,
+        RateLimit = host.RateLimit,
         SecureHeaders = host.SecureHeaders,
         Compress = host.Compress,
         Certificate = host.CertificateSource == CertificateSource.Uploaded ? $"uploaded:{host.CertificateId}"
@@ -80,10 +85,12 @@ public sealed class HostInput : IValidatableObject
         host.BackendUrl = string.IsNullOrWhiteSpace(BackendUrl) ? "" : NormalizeBackend(BackendUrl);
         host.SkipBackendTlsVerify = SkipBackendTlsVerify;
         host.Enabled = Enabled;
+        host.Maintenance = Maintenance;
         host.AccessPolicyId = AccessPolicyId;
         host.WafEnabled = WafEnabled;
         host.FirewallLevel = FirewallLevel;
         host.CrowdSecOutage = CrowdSecOutage;
+        host.RateLimit = RateLimit;
         host.SecureHeaders = SecureHeaders;
         host.Compress = Compress;
 
