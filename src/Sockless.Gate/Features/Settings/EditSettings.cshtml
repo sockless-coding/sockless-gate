@@ -2,7 +2,7 @@
 @model EditSettingsModel
 @using Sockless.Gate.Features.Settings
 @{ ViewData["Title"] = "Settings"; ViewData["Section"] = "Settings"; }
-<div class="page-header"><div><h1>Settings</h1><p>General settings for all hosts.</p></div></div>
+<div class="page-header"><div><h1>Settings</h1><p>General settings for all hosts, and for Sockless Gate itself.</p></div></div>
 <form method="post" class="form">
     <partial name="/Common/Layout/_Errors.cshtml" />
     <section class="card">
@@ -21,6 +21,28 @@
         {
             <p>Hosts with their own choice: @string.Join(", ", Model.Exceptions.Select(e => $"{e.Name} ({(e.Action == OutageAction.Block ? "block" : "keep serving")})")).</p>
         }
+    </section>
+    <section class="card">
+        <h2>Certificate of Sockless Gate</h2>
+        <p class="secondary">What browsers get at <span class="mono">@Model.OwnHostname</span>, the address of these pages.</p>
+        <div class="field">
+            <label asp-for="Input.Certificate">Certificate</label>
+            <select asp-for="Input.Certificate" asp-items="Model.CertificateChoices"></select>
+            <p class="hint">Uploaded certificates are listed when they cover this address. Add them under <a href="/certificates">Certificates</a>.</p>
+            <field-error for="Input.Certificate" />
+        </div>
+        <dl>
+            <dt>Served now</dt>
+            <dd>
+                @if (Model.Served is not { } served) { <text>Traefik could not be reached.</text> }
+                else
+                {
+                    <text>@served.Subject, issued by @served.Issuer, expires @served.NotAfter.ToString("yyyy-MM-dd")</text>
+                    @if (Model.Uploaded is { } expected && expected.Thumbprint != served.Thumbprint) { <span class="badge warning">Not the chosen one</span> }
+                    else if (Model.UsesIssuer && served.Subject == "TRAEFIK DEFAULT CERT") { <span class="badge warning">Waiting for a certificate…</span> }
+                }
+            </dd>
+        </dl>
     </section>
     <div class="actions"><button class="btn primary" type="submit">Save settings</button></div>
 </form>

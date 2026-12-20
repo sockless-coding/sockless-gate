@@ -171,6 +171,13 @@ How uploaded certificates reach Traefik:
 2. A worker writes the certificates in use, and a `certificates.yml` that lists them, to the `certificates` volume. Traefik only accepts certificates from its file provider, so the config endpoint is not an option even apart from the rule about secrets.
 3. Replacing a certificate writes new file names, so Traefik notices. It is served within seconds, without a restart.
 
+Gate's own address can use either kind as well, or none. An Admin chooses it under Settings (`RoutingSettings`).
+
+- `gate.yml` has `tls: {}` and names no issuer, so the admin page stays reachable whatever is chosen. At worst it has Traefik's self-signed certificate.
+- For an issuer, Gate writes a router to `certificates.yml` that only makes Traefik request the certificate. It is on the `admin` entry point, LAN-only, and leads to `noop@internal`.
+- Whether an uploaded certificate covers the address is checked when it is chosen or replaced, not on every poll. Otherwise a new `GATE_HOSTNAME` would stop the config for every site.
+- New installations, and those from before this choice, begin with the issuer `le`.
+
 Traefik picks certificates by server name across all hosts. An uploaded certificate that also covers an ACME host wins or competes there; the host page warns about it and shows what is really served.
 
 ### Firewall levels
@@ -322,7 +329,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
 - **RuleException**: host, rule, path, description
-- **RoutingSettings**: one row with the defaults for all hosts
+- **RoutingSettings**: one row with the defaults for all hosts, and the certificate choice for Gate's own address
 - **CertIssuer**: name, label, CA address, email, challenge, DNS provider, storage file
 - **DnsAccount**: provider, encrypted login
 - **FirewallRule**: name, on or off, conditions, hosts
@@ -406,6 +413,7 @@ Collections: `crowdsecurity/traefik`, `crowdsecurity/appsec-virtual-patching`, `
 - **Private addresses are never banned** by CrowdSec's default whitelist. Test bans with public ones.
 - **Nginx Proxy Manager's host list leaves out the certificate's details**, such as the DNS challenge, even when asked to expand it. The certificate list has them.
 - **Traefik starts with a DNS provider that doesn't exist**, with missing tokens and with unknown settings. "It started" says little.
+- **An ACME certificate for exactly one name wins over a wildcard**, also after nothing asks for it any more, because it stays in Traefik's storage file.
 - **Reloading CrowdSec** takes its firewall away for about 2.5 seconds.
 - **CrowdSec's image has no curl**, and its `wget` and `date` are BusyBox's.
 - **What Traefik writes must be readable for Gate.** `run.sh` has a strict umask for its own files and relaxes it for Traefik; otherwise the statistics stop.

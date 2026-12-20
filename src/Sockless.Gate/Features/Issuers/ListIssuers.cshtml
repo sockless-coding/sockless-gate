@@ -39,7 +39,7 @@ else
             @foreach (var issuer in Model.State.Issuers)
             {
                 var hosts = Model.State.Hosts.Where(h => h.CertificateSource == CertificateSource.Acme && h.AcmeResolver == issuer.Name).Select(h => h.Name).ToList();
-                if (issuer.Name == Model.OwnIssuer) { hosts.Insert(0, "Sockless Gate"); }
+                if (issuer.Name == Model.State.Settings.OwnIssuer) { hosts.Insert(0, "Sockless Gate"); }
                 <tr>
                     <td>@issuer.Label<div class="mono secondary">@issuer.Name</div></td>
                     @if (issuer.InTraefikFile)

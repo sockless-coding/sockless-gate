@@ -21,6 +21,7 @@ public sealed class Stack : IAsyncLifetime
     public const string ConfigKey = "check-config-key-0123456789", Password = "correct horse battery";
     /// <summary>The admin page has a port of its own. Browser leads it to the one that is free on this machine.</summary>
     public const string GateUrl = $"https://{GateHost}:8444";
+    public const string AdminAuthority = "Check admin CA";
     private const string SetupCode = "check-setup-code-01";
 
     private static readonly string Root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", ".."));
@@ -44,6 +45,15 @@ public sealed class Stack : IAsyncLifetime
             var admin = Browser();
             await admin.SubmitAsync($"{GateUrl}/setup", "Create administrator",
                 new() { ["Input.Code"] = SetupCode, ["Input.UserName"] = "admin", ["Input.Password"] = Password });
+
+            // For the admin page itself, see CertificateChecks. Choosing it right away keeps the issuer from being asked first.
+            using (var key = RSA.Create(2048))
+            using (var authority = TestCertificates.Authority(AdminAuthority, key))
+            {
+                var (certificate, privateKey) = TestCertificates.Issue(authority, GateHost);
+                await admin.SubmitAsync($"{GateUrl}/certificates/new", "Save certificate", new() { ["Input.Name"] = "Admin page", ["Input.AssignToCoveredHosts"] = "true" },
+                    [("Input.Files", "gate.crt", certificate), ("Input.Files", "gate.key", privateKey)]);
+            }
 
             // Traefik asks less and less often until there is a first host, and the firewall has to download its rules.
             await admin.AddHostAsync("ready.example.com");

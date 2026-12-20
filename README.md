@@ -33,8 +33,8 @@ You need Docker with Compose, and a DNS name for the admin page that resolves to
 
    This downloads the newest release. To run your own build of the code, add `--build`.
 
-5. Open `https://<GATE_HOSTNAME>:8444`, enter the setup code from `.env` and create the first administrator. Your browser warns about the certificate, because there is no issuer for real ones yet.
-6. Choose **Certificates**, then **Certificate issuers**, and complete the two that are listed. See [Certificate issuers](#certificate-issuers).
+5. Open `https://<GATE_HOSTNAME>:8444`, enter the setup code from `.env` and create the first administrator. Your browser warns about the certificate, because there is none yet.
+6. Choose **Certificates**, then **Certificate issuers**, and complete the two that are listed. See [Certificate issuers](#certificate-issuers). To use a certificate of your own for the admin page instead, see [Certificate of the admin page](#certificate-of-the-admin-page).
 
 The admin page has its own port, 8444, which is only open on the LAN address you gave. **Never forward it in your router.** Ports 80 and 443 serve your sites and don't lead to the admin page. To use another port, set `GATE_PORT` in `.env`.
 
@@ -62,7 +62,7 @@ Where automatic certificates come from. Admins find them under **Certificates**,
 
 | Issuer | Use it for |
 |---|---|
-| `le`, with a DNS record | LAN-only hosts, wildcards, and all domains at a [supported DNS provider](src/Sockless.Gate/Domain/DnsProviders.cs). The admin page itself uses it. Save the login for your provider first, at the bottom of the same page. |
+| `le`, with a DNS record | LAN-only hosts, wildcards, and all domains at a [supported DNS provider](src/Sockless.Gate/Domain/DnsProviders.cs). The admin page itself uses it, until you choose something else. Save the login for your provider first, at the bottom of the same page. |
 | `le-http`, through port 80 | Public hosts whose DNS is somewhere without API support, such as Network Solutions. Port 80 must be reachable from the internet. |
 
 - **Every change restarts Traefik.** All sites are unavailable for a few seconds.
@@ -78,6 +78,15 @@ _acme-challenge.app.example.com.  CNAME  app-example-com.acme.example.net.
 For the wildcard `*.example.com`, the name is `_acme-challenge.example.com`.
 
 **Coming from an older version?** Your issuers in `traefik.yml` keep working until you complete them in Sockless Gate, with the same email address, check and storage file. Certificates are kept. After that, the section in `traefik.yml` and the login in `.env` are no longer used, and you can remove them.
+
+## Certificate of the admin page
+
+By default it comes from the issuer `le`. That only works for a name in public DNS. For an internal name such as `gate.example.internal`, use a certificate from your own CA:
+
+1. Under **Certificates**, upload one that covers the name in `GATE_HOSTNAME`. A wildcard is fine.
+2. Under **Settings**, choose it for Sockless Gate. Ticking *Use it on every host it covers* during the upload does the same.
+
+Traefik serves it within seconds, without a restart. The settings page shows which certificate browsers really get. If an issuer once made a certificate for exactly this name, Traefik keeps preferring that one to a wildcard.
 
 ## Sign-in through a provider
 
@@ -177,6 +186,7 @@ docker compose up -d
   3. With an OpenID Connect provider, change the redirect address there to `https://<GATE_HOSTNAME>:8444/signin-oidc`.
 
   Afterwards the admin page is at `https://<GATE_HOSTNAME>:8444`.
+- **The admin page's certificate** is now chosen under **Settings**. It stays with the issuer `le` until you change it. If you edited `traefik/dynamic/gate.yml`, take over the new `tls: {}` there. Then run `docker compose kill -s HUP traefik`.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 
