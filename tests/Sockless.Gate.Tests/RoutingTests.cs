@@ -272,6 +272,61 @@ public class RoutingTests
         Assert.NotEmpty(Problems(host));
     }
 
+    private static ProxyHost Redirecting(string target, bool keepsPath = true)
+    {
+        var host = Host();
+        (host.BackendUrl, host.RedirectTo, host.RedirectKeepsPath) = ("", target, keepsPath);
+        return host;
+    }
+
+    [Fact]
+    public void A_redirect_needs_no_backend_and_keeps_its_protection()
+    {
+        var host = Redirecting("https://new.example.com/a$1");
+        host.Routes.Add(new() { HostId = host.Id, PathPrefix = "/api", BackendUrl = "http://192.0.2.1" });
+        Assert.Empty(Problems(host));
+        var document = TraefikConfigGenerator.Generate(State(host));
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+
+        var router = document.Http.Routers![host.RouterName];
+        Assert.Equal("noop@internal", router.Service);
+        Assert.Contains("waf@file", router.Middlewares);
+        Assert.Equal($"{host.RouterName}-redirect", router.Middlewares[^1]);
+        Assert.Equal(new("^https?://[^/]+(/.*)?$", "https://new.example.com/a$$1${1}", false), document.Http.Middlewares[router.Middlewares[^1]].RedirectRegex);
+        Assert.Single(document.Http.Services!); // only the path route has a backend
+
+        host.RedirectKeepsPath = false;
+        Assert.Equal("^.*$", TraefikConfigGenerator.Generate(State(host)).Http.Middlewares[$"{host.RouterName}-redirect"].RedirectRegex!.Regex);
+
+        document.Http.Routers![host.RouterName] = router with { Middlewares = router.Middlewares[..^1] };
+        Assert.Contains(TraefikConfigGenerator.Check(document), p => p.Contains("unknown service"));
+    }
+
+    [Theory]
+    [InlineData("https://new.example.com", true, null)]
+    [InlineData("https://new.example.com/page?x=1", false, null)]
+    [InlineData("https://new.example.com/page?x=1", true, "question mark")]
+    [InlineData("https://WIKI.example.com/other", true, "in circles")]
+    [InlineData("ftp://new.example.com", true, "Enter the address")]
+    [InlineData("https://user:pass@new.example.com", true, "Enter the address")]
+    [InlineData("https://new.example.com/#top", true, "Enter the address")]
+    [InlineData("https://new.example.com/a b", true, "Enter the address")]
+    [InlineData("nonsense", true, "Enter the address")]
+    public void Redirect_addresses_are_checked(string target, bool keepsPath, string? problem)
+    {
+        var problems = Problems(Redirecting(target, keepsPath));
+        if (problem is null)
+            Assert.Empty(problems);
+        else
+            Assert.Contains(problem, Assert.Single(problems));
+    }
+
+    [Theory]
+    [InlineData(" new.example.com/ ", "https://new.example.com")]
+    [InlineData("http://New.example.com:8080/Page/", "http://new.example.com:8080/Page/")]
+    [InlineData("Bücher.example.com/ä?q=ö", "https://xn--bcher-kva.example.com/%C3%A4?q=%C3%B6")]
+    public void Redirect_addresses_are_tidied_up(string typed, string expected) => Assert.Equal(expected, HostInput.NormalizeRedirect(typed));
+
     [Theory]
     [InlineData("/")]
     [InlineData("/api/")]

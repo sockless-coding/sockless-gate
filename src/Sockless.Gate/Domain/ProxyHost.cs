@@ -12,6 +12,15 @@ public sealed class ProxyHost
     public required List<string> Hostnames { get; set; }
     public required string BackendUrl { get; set; }
     public bool SkipBackendTlsVerify { get; set; }
+
+    /// <summary>Sends visitors to this address instead of serving the backend, which is then empty. Path routes still work.</summary>
+    public string? RedirectTo { get; set; }
+
+    /// <summary>Adds the path and query the visitor asked for.</summary>
+    public bool RedirectKeepsPath { get; set; } = true;
+
+    /// <summary>Browsers remember a permanent redirect, so it is hard to take back.</summary>
+    public bool RedirectPermanent { get; set; }
     public bool Enabled { get; set; } = true;
 
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
@@ -33,12 +42,13 @@ public sealed class ProxyHost
     public List<HostRoute> Routes { get; set; } = [];
     public List<RuleException> Exceptions { get; set; } = [];
 
+    public string Destination => RedirectTo is null ? BackendUrl : $"→ {RedirectTo}{(RedirectKeepsPath ? "/…" : "")}";
     public string PrimaryHostname => Hostnames[0];
     public string RouterName => $"{PrimaryHostname.Replace('.', '-')}-{Id.ToString("N")[..8]}";
 
     public object Snapshot() => new
     {
-        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
+        Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, AccessPolicyId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),

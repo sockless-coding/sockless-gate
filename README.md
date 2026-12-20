@@ -2,7 +2,7 @@
 
 A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](https://www.crowdsec.net/). Add a site, choose who can reach it and which protection it gets, and pick its certificate, all from a LAN-only web page.
 
-- **Hosts and routes:** hostnames, aliases and path routes, each with its own backend.
+- **Hosts and routes:** hostnames, aliases and path routes, each with its own backend. A host can also redirect to another address.
 - **Protection per host:** web application firewall, geo rules, LAN-only access, security headers.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
@@ -54,7 +54,7 @@ The [trial checklist](docs/TRIAL.md) covers the whole move, including how to go 
 3. Delete the file. It can contain secrets from custom Nginx configuration.
 4. Imported hosts are switched off. Check each one before you turn it on. One that uses the HTTP challenge can only get its certificate once port 80 leads here.
 
-Access lists, custom Nginx configuration, redirections, 404 hosts, streams and certificate files are not imported. Hosts with an access list are suggested as LAN only.
+Redirections are imported too. Access lists, custom Nginx configuration, 404 hosts, streams and certificate files are not imported. Hosts with an access list are suggested as LAN only.
 
 ## Certificate issuers
 

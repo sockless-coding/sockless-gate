@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220133100_OwnCertificate";
+    public override string LastMigrationId => "20261220183627_Redirects";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -563,6 +563,15 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
 
                 b.Property<string>("Name")
                     .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<bool>("RedirectKeepsPath")
+                    .HasColumnType("boolean");
+
+                b.Property<bool>("RedirectPermanent")
+                    .HasColumnType("boolean");
+
+                b.Property<string>("RedirectTo")
                     .HasColumnType("text");
 
                 b.Property<bool>("SecureHeaders")

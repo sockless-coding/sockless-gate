@@ -22,7 +22,9 @@ public sealed record LoadBalancer(Server[] Servers, string? ServersTransport = n
 public sealed record Server(string Url);
 public sealed record ServersTransport(bool InsecureSkipVerify);
 
-public sealed record Middleware(Compress? Compress = null, StripPrefix? StripPrefix = null, PluginSection? Plugin = null, HeadersSection? Headers = null);
+public sealed record Middleware(Compress? Compress = null, StripPrefix? StripPrefix = null, PluginSection? Plugin = null, HeadersSection? Headers = null,
+    RedirectRegex? RedirectRegex = null);
+public sealed record RedirectRegex(string Regex, string Replacement, bool Permanent);
 public sealed record HeadersSection(Dictionary<string, string> CustomRequestHeaders);
 public sealed record Compress(string[] Encodings);
 public sealed record StripPrefix(string[] Prefixes);

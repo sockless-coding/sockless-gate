@@ -31,7 +31,7 @@ else
             {
                 <tr>
                     <td><a href="/hosts/@row.Host.Id">@row.Host.Name</a><div class="mono secondary">@string.Join(", ", row.Host.Hostnames)</div></td>
-                    <td class="mono">@row.Host.BackendUrl@if (row.Host.Routes.Count > 0) { <div class="secondary">+ @row.Host.Routes.Count path route(s)</div> }</td>
+                    <td class="mono">@row.Host.Destination@if (row.Host.Routes.Count > 0) { <div class="secondary">+ @row.Host.Routes.Count path route(s)</div> }</td>
                     <td title="@row.Policy.Summary">@row.Policy.Name</td>
                     <td>
                         <span class="badge @(row.Host.WafEnabled ? "success" : "")">@(!row.Host.WafEnabled ? "No WAF" : row.Host.FirewallLevel == FirewallLevel.Standard ? "WAF" : "WAF strict")</span>

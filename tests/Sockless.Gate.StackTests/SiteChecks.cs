@@ -28,6 +28,19 @@ public sealed class SiteChecks(Stack stack)
     }
 
     [Fact]
+    public async Task A_redirect_sends_visitors_on_and_is_still_protected()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.AddHostAsync("old.example.com", new() { ["Input.BackendUrl"] = "", ["Input.RedirectTo"] = "https://ready.example.com/base" });
+        await Stack.EventuallyAsync("the host redirects", async () => await admin.StatusAsync("https://old.example.com/") == 302);
+        var moved = await admin.GetAsync("https://old.example.com/page?x=1&y=$1");
+        Assert.Equal("https://ready.example.com/base/page?x=1&y=$1", moved.Headers.Location?.ToString());
+        Assert.Equal(403, await admin.StatusAsync("https://old.example.com/.env"));
+        await Stack.EventuallyAsync("Gate shows the host as working", async () =>
+            (await admin.GateAsync("/hosts")).All("tbody tr").Exists(r => r.TextContent.Contains("old.example.com") && r.QuerySelector("td:nth-child(6) .badge.success") is not null));
+    }
+
+    [Fact]
     public async Task Gate_itself_is_only_reachable_where_it_should_be()
     {
         var browser = stack.Browser();

@@ -9,7 +9,7 @@ namespace Sockless.Gate.Features.Hosts;
 /// needs is read. The answers can also hold custom configuration with secrets in it, which must not go any further.
 /// </summary>
 public sealed record NpmExport(
-    List<NpmHost>? ProxyHosts, List<NpmCertificate>? Certificates, List<NpmOther>? RedirectionHosts, List<NpmOther>? DeadHosts, List<NpmStream>? Streams)
+    List<NpmHost>? ProxyHosts, List<NpmCertificate>? Certificates, List<NpmRedirection>? RedirectionHosts, List<NpmOther>? DeadHosts, List<NpmStream>? Streams)
 {
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web)
     {
@@ -19,7 +19,10 @@ public sealed record NpmExport(
 
     /// <summary>Looked up here because the hosts themselves come without the certificate's challenge.</summary>
     public IEnumerable<ImportedHost> Hosts() =>
-        (ProxyHosts ?? []).Select(h => ImportedHost.From(h, h.CertificateId > 0 ? Certificates?.Find(c => c.Id == h.CertificateId) : null));
+        (ProxyHosts ?? []).Select(h => ImportedHost.From(h, CertificateOf(h.CertificateId)))
+            .Concat((RedirectionHosts ?? []).Where(r => r.IsComplete).Select(r => ImportedHost.From(r, CertificateOf(r.CertificateId))));
+
+    private NpmCertificate? CertificateOf(int id) => id > 0 ? Certificates?.Find(c => c.Id == id) : null;
 
     /// <summary>Null when this isn't such a file.</summary>
     public static NpmExport? Read(ReadOnlySpan<byte> file)
@@ -70,6 +73,13 @@ public sealed record NpmAccessList(string? Name);
 public sealed record NpmCertificate(int Id, string? Provider, string? NiceName, List<string>? DomainNames, NpmCertificateMeta? Meta);
 public sealed record NpmCertificateMeta(bool DnsChallenge);
 public sealed record NpmOther(List<string>? DomainNames);
+
+public sealed record NpmRedirection(
+    List<string>? DomainNames, string? ForwardScheme, string? ForwardDomainName, int ForwardHttpCode, bool PreservePath, bool Enabled, int CertificateId, string? AdvancedConfig)
+{
+    public bool IsComplete => DomainNames is { Count: > 0 } && !DomainNames.Contains(null!) && !string.IsNullOrWhiteSpace(ForwardDomainName);
+}
+
 public sealed record NpmStream(int IncomingPort);
 
 public sealed record ImportedRoute(string PathPrefix, string BackendUrl, bool StripPrefix, bool LanOnly);
@@ -126,22 +136,41 @@ public sealed record ImportedHost(HostInput Input, List<ImportedRoute> Routes, L
             notes.Add("The certificate of the https backend is not checked, as in Nginx Proxy Manager.");
         foreach (var name in routes.Select(r => r.BackendUrl).Prepend(backend).Select(ContainerName).OfType<string>().Distinct())
             notes.Add($"The backend '{name}' looks like a container name. Traefik needs a Docker network in common with it.");
-        if (certificate is { Provider: "other" } own)
-            notes.Add($"Uses the uploaded certificate '{own.NiceName}'. To keep it, upload it under Certificates.");
-        if (!source.Enabled)
-            notes.Add("Is switched off in Nginx Proxy Manager.");
-
-        var names = HostInput.ParseHostnames(string.Join('\n', source.DomainNames));
-        var dns = certificate is { Provider: "letsencrypt", Meta.DnsChallenge: true };
-        return new(new()
+        return Complete(new()
         {
-            Hostnames = string.Join('\n', names),
             BackendUrl = backend,
             SkipBackendTlsVerify = IsHttps(backend),
             AccessPolicyId = restricted ? AccessPolicy.LanOnlyId : AccessPolicy.PublicId,
-            // Off, so that nothing is served and no certificate is requested before the site's DNS points here.
-            Enabled = false,
-        }, routes, notes, dns, dns && names.All(name => certificate!.DomainNames?.Contains($"*.{name[(name.IndexOf('.') + 1)..]}") == true));
+        }, source.DomainNames, source.Enabled, routes, notes, certificate);
+    }
+
+    public static ImportedHost From(NpmRedirection source, NpmCertificate? certificate)
+    {
+        var notes = new List<string>();
+        if (!string.IsNullOrWhiteSpace(source.AdvancedConfig))
+            notes.Add("Has custom Nginx configuration, which is not taken over. Check whether the redirection needs it.");
+        return Complete(new()
+        {
+            // "auto" keeps the visitor's scheme, which is always https here.
+            RedirectTo = HostInput.NormalizeRedirect($"{(source.ForwardScheme == "http" ? "http" : "https")}://{source.ForwardDomainName}"),
+            RedirectKeepsPath = source.PreservePath,
+            RedirectPermanent = source.ForwardHttpCode is 300 or 301 or 308,
+        }, source.DomainNames!, source.Enabled, [], notes, certificate);
+    }
+
+    private static ImportedHost Complete(HostInput input, List<string> domainNames, bool enabled, List<ImportedRoute> routes, List<string> notes, NpmCertificate? certificate)
+    {
+        if (certificate is { Provider: "other" } own)
+            notes.Add($"Uses the uploaded certificate '{own.NiceName}'. To keep it, upload it under Certificates.");
+        if (!enabled)
+            notes.Add("Is switched off in Nginx Proxy Manager.");
+
+        var names = HostInput.ParseHostnames(string.Join('\n', domainNames));
+        var dns = certificate is { Provider: "letsencrypt", Meta.DnsChallenge: true };
+        input.Hostnames = string.Join('\n', names);
+        // Off, so that nothing is served and no certificate is requested before the site's DNS points here.
+        input.Enabled = false;
+        return new(input, routes, notes, dns, dns && names.All(name => certificate!.DomainNames?.Contains($"*.{name[(name.IndexOf('.') + 1)..]}") == true));
     }
 
     public ProxyHost NewHost()

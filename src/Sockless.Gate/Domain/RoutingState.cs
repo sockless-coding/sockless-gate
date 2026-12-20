@@ -63,7 +63,10 @@ public sealed partial class RoutingState
                     Add(nameof(host.Hostnames), $"'{name}' is used by Sockless Gate itself.");
             }
 
-            CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
+            if (host.RedirectTo is { } target)
+                CheckRedirect(host, target, message => Add(nameof(host.RedirectTo), message));
+            else
+                CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
             CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
             CheckCertificate(host, Add);
 
@@ -177,6 +180,19 @@ public sealed partial class RoutingState
         else
             foreach (var name in host.Hostnames.Where(h => !certificate.Covers(h)))
                 add(field, $"The certificate '{certificate.Name}' does not cover {name}.");
+    }
+
+    private static void CheckRedirect(ProxyHost host, string target, Action<string> add)
+    {
+        if (host.BackendUrl != "")
+            add("Enter either a backend or an address to redirect to, not both.");
+        if (!Uri.TryCreate(target, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.Host == "" || uri.UserInfo != "" ||
+            uri.Fragment != "" || target.Length > 2000 || target.Any(c => c is <= ' ' or >= (char)127))
+            add("Enter the address as https://new.example.com, with a path if you want one.");
+        else if (host.RedirectKeepsPath && uri.Query != "")
+            add("An address with a question mark can't keep the path that visitors ask for.");
+        else if (host.Hostnames.Contains(uri.IdnHost, StringComparer.OrdinalIgnoreCase))
+            add($"This leads back to {uri.IdnHost} itself, so visitors would go in circles.");
     }
 
     private static void CheckBackend(string url, RoutingLimits limits, Action<string> add)

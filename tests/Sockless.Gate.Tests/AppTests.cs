@@ -288,6 +288,26 @@ public sealed class AppTests(PostgresFixture postgres) : IAsyncDisposable
     }
 
     [Fact]
+    public async Task A_host_can_redirect_instead_of_serving_a_backend()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var fields = BrowserExtensions.RedirectFields("old.example.com", "new.example.com");
+        var created = await @operator.SubmitAsync("/hosts/new", fields);
+        Assert.True(created.StatusCode == HttpStatusCode.Redirect, await created.TextAsync());
+        var host = created.Headers.Location!.ToString();
+        Assert.Contains("https://new.example.com${1}", (await ConfigAsync()).ToString());
+        Assert.Contains("Redirects to", await @operator.GetStringAsync(host, Ct));
+        Assert.Contains("→ https://new.example.com", await (await @operator.GetAsync("/hosts", Ct)).TextAsync());
+
+        fields["Input.BackendUrl"] = "192.0.2.40";
+        Assert.Contains("not both", await (await @operator.SubmitAsync($"{host}/edit", fields)).TextAsync());
+        (fields["Input.BackendUrl"], fields["Input.RedirectTo"]) = ("", "");
+        Assert.Contains("Enter the address of the backend, or one to redirect to", await (await @operator.SubmitAsync($"{host}/edit", fields)).TextAsync());
+        Assert.Equal(HttpStatusCode.Redirect, (await @operator.SubmitAsync($"{host}/edit", BrowserExtensions.HostFields("old.example.com"))).StatusCode);
+        Assert.DoesNotContain("redirect", (await ConfigAsync()).ToString());
+    }
+
+    [Fact]
     public async Task Hosts_can_be_changed_and_get_path_routes_and_geo_policies()
     {
         var admin = await _app.SignedInAsync(Role.Admin);

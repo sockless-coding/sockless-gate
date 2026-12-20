@@ -23,6 +23,24 @@
                 <p class="hint">For https backends with a self-signed certificate.</p>
             </div>
         </div>
+        <div>
+            <div class="field">
+                <label asp-for="Input.RedirectTo">Or redirect to</label>
+                <input asp-for="Input.RedirectTo" type="text" placeholder="https://new.example.com" autocapitalize="off" spellcheck="false">
+                <p class="hint">Sends visitors to another address. Leave the backend empty then.</p>
+                <field-error for="Input.RedirectTo" />
+            </div>
+            <div class="check">
+                <input asp-for="Input.RedirectKeepsPath" type="checkbox">
+                <label asp-for="Input.RedirectKeepsPath">Keep the path</label>
+                <p class="hint">/page leads to /page there, instead of to the address above.</p>
+            </div>
+            <div class="check">
+                <input asp-for="Input.RedirectPermanent" type="checkbox">
+                <label asp-for="Input.RedirectPermanent">Permanent</label>
+                <p class="hint">Search engines and browsers remember it. Try the redirect first, because browsers don't ask again.</p>
+            </div>
+        </div>
         <div class="field">
             <label asp-for="Input.Name">Display name (optional)</label>
             <input asp-for="Input.Name" type="text" placeholder="Wiki">

@@ -10,7 +10,7 @@ using Sockless.Gate.Domain;
 namespace Sockless.Gate.Features.Hosts;
 
 /// <summary>The add and edit forms share this. Field names match RuleViolation.Field, so errors land on the right input.</summary>
-public sealed class HostInput
+public sealed class HostInput : IValidatableObject
 {
     [StringLength(80)]
     public string? Name { get; set; }
@@ -18,9 +18,11 @@ public sealed class HostInput
     [Required(ErrorMessage = "Enter at least one hostname.")]
     public string Hostnames { get; set; } = "";
 
-    [Required(ErrorMessage = "Enter the address of the backend.")]
-    public string BackendUrl { get; set; } = "";
+    public string? BackendUrl { get; set; }
     public bool SkipBackendTlsVerify { get; set; }
+    public string? RedirectTo { get; set; }
+    public bool RedirectKeepsPath { get; set; } = true;
+    public bool RedirectPermanent { get; set; }
     public bool Enabled { get; set; } = true;
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
     public bool WafEnabled { get; set; } = true;
@@ -41,6 +43,9 @@ public sealed class HostInput
         Hostnames = string.Join("\n", host.Hostnames),
         BackendUrl = host.BackendUrl,
         SkipBackendTlsVerify = host.SkipBackendTlsVerify,
+        RedirectTo = host.RedirectTo,
+        RedirectKeepsPath = host.RedirectKeepsPath,
+        RedirectPermanent = host.RedirectPermanent,
         Enabled = host.Enabled,
         AccessPolicyId = host.AccessPolicyId,
         WafEnabled = host.WafEnabled,
@@ -51,6 +56,12 @@ public sealed class HostInput
         Certificate = host.CertificateSource == CertificateSource.Uploaded ? $"uploaded:{host.CertificateId}"
             : $"{(host.AcmeWildcard ? "acme-wildcard" : "acme")}:{host.AcmeResolver}",
     };
+
+    public IEnumerable<ValidationResult> Validate(ValidationContext context)
+    {
+        if (string.IsNullOrWhiteSpace(BackendUrl) && string.IsNullOrWhiteSpace(RedirectTo))
+            yield return new("Enter the address of the backend, or one to redirect to.", [nameof(BackendUrl)]);
+    }
 
     public ProxyHost NewHost()
     {
@@ -63,7 +74,10 @@ public sealed class HostInput
     {
         host.Hostnames = ParseHostnames(Hostnames);
         host.Name = string.IsNullOrWhiteSpace(Name) ? host.Hostnames.FirstOrDefault()?.Split('.')[0] ?? "" : Name.Trim();
-        host.BackendUrl = NormalizeBackend(BackendUrl);
+        host.RedirectTo = string.IsNullOrWhiteSpace(RedirectTo) ? null : NormalizeRedirect(RedirectTo);
+        host.RedirectKeepsPath = RedirectKeepsPath;
+        host.RedirectPermanent = RedirectPermanent;
+        host.BackendUrl = string.IsNullOrWhiteSpace(BackendUrl) ? "" : NormalizeBackend(BackendUrl);
         host.SkipBackendTlsVerify = SkipBackendTlsVerify;
         host.Enabled = Enabled;
         host.AccessPolicyId = AccessPolicyId;
@@ -89,6 +103,19 @@ public sealed class HostInput
             try { return new IdnMapping().GetAscii(name).ToLowerInvariant(); }
             catch (ArgumentException) { return name.ToLowerInvariant(); } // reported by the hostname rule
         }).Distinct()];
+
+    /// <summary>Without a scheme, https is meant. International names become what browsers send.</summary>
+    public static string NormalizeRedirect(string text)
+    {
+        text = text.Trim();
+        if (!text.Contains("://", StringComparison.Ordinal))
+            text = $"https://{text}";
+        // Anything unusual is kept as it is, so that validation can refuse it.
+        if (!Uri.TryCreate(text, UriKind.Absolute, out var uri) || uri.Scheme is not ("http" or "https") || uri.UserInfo != "" || uri.Fragment != "")
+            return text;
+        var host = uri.HostNameType == UriHostNameType.Dns ? uri.IdnHost : uri.Host;
+        return $"{uri.Scheme}://{host}{(uri.IsDefaultPort ? "" : $":{uri.Port}")}{(uri.PathAndQuery == "/" ? "" : uri.PathAndQuery)}";
+    }
 
     public static string NormalizeBackend(string text)
     {

@@ -141,6 +141,10 @@ public static partial class BrowserExtensions
         ["Input.Certificate"] = "acme:le",
     };
 
+    /// <summary>The same for a host that only sends visitors elsewhere.</summary>
+    public static Dictionary<string, string> RedirectFields(string hostname, string target) =>
+        new(HostFields(hostname)) { ["Input.BackendUrl"] = "", ["Input.RedirectTo"] = target, ["Input.RedirectKeepsPath"] = "true" };
+
     /// <summary>Adds a host and returns its page address.</summary>
     public static async Task<string> AddHostAsync(this HttpClient browser, string hostname)
     {

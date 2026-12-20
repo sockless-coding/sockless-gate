@@ -19,6 +19,9 @@ public static class TraefikConfigGenerator
     public static readonly string[] WafWithExceptions = [.. WafMiddlewares.Select(WithExceptions)];
     public static readonly string[] FileMiddlewares = [.. WafMiddlewares, .. WafWithExceptions, ClearRulesOff, LanOnly, GeoEnrich, SecureHeaders];
 
+    /// <summary>Stands in for the backend of a redirect. It belongs to Traefik and only answers "418".</summary>
+    private const string NoService = "noop@internal";
+
     private const string CompressName = "gate-compress";
     private const string InsecureTransport = "gate-skip-verify";
 
@@ -46,7 +49,7 @@ public static class TraefikConfigGenerator
         foreach (var host in state.Hosts.Where(h => h.Enabled))
         {
             var hostRule = string.Join(" || ", host.Hostnames.Select(name => $"Host(`{name}`)"));
-            AddRouter(host.RouterName, hostRule, host.BackendUrl, host.SkipBackendTlsVerify, host, host.AccessPolicyId, strip: null);
+            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.AccessPolicyId, strip: null);
 
             foreach (var route in host.Routes)
             {
@@ -63,7 +66,7 @@ public static class TraefikConfigGenerator
             middlewares,
             skipVerify ? new() { [InsecureTransport] = new(true) } : null));
 
-        void AddRouter(string name, string rule, string backend, bool insecureBackend, ProxyHost host, Guid policyId, string? strip)
+        void AddRouter(string name, string rule, string? backend, bool insecureBackend, ProxyHost host, Guid policyId, string? strip)
         {
             List<string> chain = [];
             var policy = state.Policy(policyId) ?? throw new InvalidOperationException($"Host '{host.Name}' refers to a missing access policy.");
@@ -108,10 +111,25 @@ public static class TraefikConfigGenerator
                 chain.Add($"{name}-strip");
             }
 
+            if (backend is null)
+            {
+                middlewares[$"{name}-redirect"] = new(RedirectRegex: Redirect(host));
+                routers[name] = new(rule, ["websecure"], NoService, [.. chain, $"{name}-redirect"], Tls(host));
+                return;
+            }
+
             skipVerify |= insecureBackend;
             services[name] = new(new([new(backend.TrimEnd('/'))], insecureBackend ? InsecureTransport : null));
             routers[name] = new(rule, ["websecure"], name, [.. chain], Tls(host));
         }
+    }
+
+    private static RedirectRegex Redirect(ProxyHost host)
+    {
+        var target = host.RedirectTo!.Replace("$", "$$"); // Traefik would read $1 as a part of the match
+        return host.RedirectKeepsPath
+            ? new("^https?://[^/]+(/.*)?$", target.TrimEnd('/') + "${1}", host.RedirectPermanent)
+            : new("^.*$", target, host.RedirectPermanent);
     }
 
     /// <summary>Always explicit. An uploaded certificate needs an empty section; Traefik then selects it by server name.</summary>
@@ -163,7 +181,7 @@ public static class TraefikConfigGenerator
                 problems.Add($"Router {name} has neither the WAF nor the LAN-only middleware.");
             foreach (var middleware in router.Middlewares.Where(m => !FileMiddlewares.Contains(m) && !http.Middlewares.ContainsKey(m)))
                 problems.Add($"Router {name} uses the unknown middleware {middleware}.");
-            if (http.Services?.ContainsKey(router.Service) != true)
+            if (router.Service == NoService ? http.Middlewares.GetValueOrDefault(router.Middlewares[^1])?.RedirectRegex is null : http.Services?.ContainsKey(router.Service) != true)
                 problems.Add($"Router {name} uses the unknown service {router.Service}.");
         }
 

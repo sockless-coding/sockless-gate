@@ -274,6 +274,13 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
 - **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
 
+### Redirects
+
+A host either has a backend or redirects to another address. It keeps its certificate, access policy, firewall and statistics, and path routes still lead to their own backends.
+
+- The router has Traefik's `redirectRegex` as its last middleware and `noop@internal` as its service, which is never reached. The final check refuses that service without a redirect.
+- An address that leads back to the same host is refused. Circles over several hosts are not detected.
+
 ### Import from Nginx Proxy Manager
 
 `deploy/export-npm.sh` saves the answers of Nginx Proxy Manager's API to a file, and an Operator or Admin uploads it under `/hosts/import`.
@@ -283,6 +290,7 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - Nothing is stored between reading the file and choosing. The list goes through the browser, encrypted, without the custom Nginx configuration.
 - Hosts are added switched off and with the WAF on, all or none, through `RoutingChange` with one audit entry (`hosts.imported`).
 - A host or path with an access list is suggested as LAN only, so that it never becomes public unnoticed.
+- Redirections become hosts that redirect. The scheme "auto" becomes https.
 - The certificate suggestion keeps today's kind of challenge. LAN-only hosts get the DNS challenge.
 - A path is taken over when its prefix is kept or removed. Regular expressions and other rewrites are listed for the user instead.
 
@@ -327,7 +335,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
+- **Host**: name, hostnames, backend URL or redirect, enabled, access policy, WAF on/off, firewall level, CrowdSec outage choice, security headers, compression, certificate choice
 - **HostRoute**: path, backend URL, strip prefix, optional access policy of its own
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
 - **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in

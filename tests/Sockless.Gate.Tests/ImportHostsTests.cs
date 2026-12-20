@@ -147,6 +147,26 @@ public sealed partial class ImportHostsTests(PostgresFixture postgres) : IAsyncL
     }
 
     [Fact]
+    public async Task Redirections_are_imported_like_hosts()
+    {
+        const string export = """
+            {"proxy_hosts":[],"certificates":[],"redirection_hosts":[
+              {"id":1,"domain_names":["old.example.com"],"forward_scheme":"auto","forward_domain_name":"new.example.com","forward_http_code":301,"preserve_path":1,"certificate_id":0,"advanced_config":"","enabled":1}]}
+            """;
+        var browser = await _app.SignedInAsync(Role.Operator);
+        var html = await ReadAsync(browser, export);
+        Assert.Contains("https://new.example.com", html);
+        Assert.DoesNotContain("Redirection:", html);
+
+        var response = await browser.SubmitAsync("/hosts/import", new()
+        {
+            ["Payload"] = Payload(html), ["Rows[0].Import"] = "true", ["Rows[0].AccessPolicyId"] = AccessPolicy.PublicId.ToString(), ["Rows[0].Certificate"] = "acme:le",
+        }, "?handler=Import");
+        Assert.True(response.StatusCode == HttpStatusCode.Redirect, await response.TextAsync());
+        Assert.True(Assert.Single(await HostsAsync()) is { RedirectTo: "https://new.example.com", RedirectKeepsPath: true, RedirectPermanent: true, Enabled: false, BackendUrl: "" });
+    }
+
+    [Fact]
     public async Task One_bad_choice_imports_nothing_and_keeps_the_list()
     {
         var browser = await _app.SignedInAsync(Role.Operator);

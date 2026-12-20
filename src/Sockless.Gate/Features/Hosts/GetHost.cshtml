@@ -27,7 +27,14 @@
     <h2>Site</h2>
     <dl>
         <dt>Hostnames</dt><dd>@foreach (var name in host.Hostnames) { <div><a class="mono" href="https://@name" target="_blank" rel="noopener">@name</a></div> }</dd>
-        <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
+        @if (host.RedirectTo is null)
+        {
+            <dt>Backend</dt><dd class="mono">@host.BackendUrl@(host.SkipBackendTlsVerify ? " (any certificate accepted)" : "")</dd>
+        }
+        else
+        {
+            <dt>Redirects to</dt><dd><span class="mono">@host.RedirectTo</span>@(host.RedirectKeepsPath ? ", with the path" : "")@(host.RedirectPermanent ? ", permanently" : "")</dd>
+        }
         <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
         <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")</dd>
         @if (host.WafEnabled)
@@ -72,7 +79,7 @@
     <div class="card-header"><h2>Path routes</h2>@if (manage) { <a class="btn" href="/hosts/@host.Id/routes/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Add route</a> }</div>
     @if (host.Routes.Count == 0)
     {
-        <p class="secondary">Every path goes to the backend above. Add a route to send one path somewhere else, or to limit who can reach it.</p>
+        <p class="secondary">Every path goes to the address above. Add a route to send one path somewhere else, or to limit who can reach it.</p>
     }
     else
     {
