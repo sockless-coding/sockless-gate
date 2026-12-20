@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Prepares a new installation: makes the passwords and keys, and writes them everywhere they are needed.
 #
-#   ./init.sh gate.example.com
+#   ./init.sh gate.example.com 192.0.2.10
+#
+# The first is the name of the admin page, the second this server's address on your LAN. The admin page is only
+# published on that address.
 #
 # It only fills in what is empty, so it is safe to run again and never replaces a value you already have.
 set -euo pipefail
@@ -21,15 +24,27 @@ new_secret() { od -An -v -N32 -tx1 /dev/urandom | tr -d ' \n'; }
 
 hostname="${1:-}"
 if [ -n "$hostname" ]; then
-  [[ "$hostname" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "'$hostname' is not a hostname. Example: ./init.sh gate.example.com"
+  [[ "$hostname" =~ ^[A-Za-z0-9-]+(\.[A-Za-z0-9-]+)+$ ]] || fail "'$hostname' is not a hostname. Example: ./init.sh gate.example.com 192.0.2.10"
+fi
+address="${2:-}"
+if [ -n "$address" ]; then
+  [[ "$address" =~ ^[0-9]{1,3}(\.[0-9]{1,3}){3}$ ]] || fail "'$address' is not an IPv4 address. Example: ./init.sh gate.example.com 192.0.2.10"
+  [ "$address" != 0.0.0.0 ] || fail "0.0.0.0 would publish the admin page on every network. Use this server's address on your LAN."
 fi
 
 if [ ! -f .env ]; then
-  [ -n "$hostname" ] || fail "name the address of the admin page, for example: ./init.sh gate.example.com"
+  [ -n "$hostname" ] || fail "name the address of the admin page, for example: ./init.sh gate.example.com 192.0.2.10"
+  [ -n "$address" ] || fail "add this server's address on your LAN, for example: ./init.sh $hostname 192.0.2.10"
   cp .env.example .env
   set_value GATE_HOSTNAME "$hostname"
 elif [ -n "$hostname" ] && [ "$(get GATE_HOSTNAME)" != "$hostname" ]; then
   fail ".env already has GATE_HOSTNAME=$(get GATE_HOSTNAME). Change it there if that is wrong."
+fi
+if [ -z "$(get GATE_ADDRESS)" ]; then
+  [ -n "$address" ] || fail "GATE_ADDRESS in .env is empty. Add this server's address on your LAN: ./init.sh $(get GATE_HOSTNAME) 192.0.2.10"
+  set_value GATE_ADDRESS "$address"
+elif [ -n "$address" ] && [ "$(get GATE_ADDRESS)" != "$address" ]; then
+  fail ".env already has GATE_ADDRESS=$(get GATE_ADDRESS). Change it there if that is wrong."
 fi
 
 # A database that is already there only accepts its old password, so a new one would lock Gate out.
@@ -62,6 +77,8 @@ if grep -q '<TRAEFIK_CONFIG_KEY from .env>' traefik/traefik.yml; then
   echo "Wrote the config key to traefik/traefik.yml"
 fi
 grep -qF -- "$key" traefik/traefik.yml || fail "X-Gate-Key in traefik/traefik.yml and TRAEFIK_CONFIG_KEY in .env are different. Make them the same."
+grep -q '^  admin:' traefik/traefik.yml || fail "traefik/traefik.yml has no entry point for the admin page. Copy the lines of \"admin\" from traefik/traefik.example.yml."
 
+port="$(get GATE_PORT)"
 echo "Ready. Start with: docker compose up -d"
-echo "Then open https://$(get GATE_HOSTNAME) and enter the setup code, GATE_SETUP_CODE in .env."
+echo "Then open https://$(get GATE_HOSTNAME):${port:-8444} and enter the setup code, GATE_SETUP_CODE in .env."

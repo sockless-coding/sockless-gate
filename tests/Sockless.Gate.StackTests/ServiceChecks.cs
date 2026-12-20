@@ -46,7 +46,7 @@ public sealed class ServiceChecks(Stack stack)
         foreach (var (name, challenge) in ((string, string)[])[("le", "Tls"), ("le-http", "Http")])
         {
             var row = (await admin.GateAsync("/issuers")).All("tbody tr").Find(r => r.QuerySelector("td .mono")?.TextContent == name)!;
-            var page = await admin.SubmitAsync($"https://{Stack.GateHost}{row.QuerySelector("a")!.GetAttribute("href")}", "Save issuer", Pebble(challenge));
+            var page = await admin.SubmitAsync($"{Stack.GateUrl}{row.QuerySelector("a")!.GetAttribute("href")}", "Save issuer", Pebble(challenge));
             Assert.True(page.Url.AbsolutePath == "/issuers", page.Text);
         }
 
@@ -61,9 +61,9 @@ public sealed class ServiceChecks(Stack stack)
         await Stack.EventuallyAsync("a new certificate is issued", async () => (await admin.OpenAsync("https://issued.example.com/")).Issuer.Contains("Pebble"), TimeSpan.FromMinutes(2));
 
         // A DNS login reaches the provider's code in Traefik, but not its environment. The provider can't be reached here.
-        await admin.SubmitAsync($"https://{Stack.GateHost}/issuers/dns/loopia", "Save login",
+        await admin.SubmitAsync($"{Stack.GateUrl}/issuers/dns/loopia", "Save login",
             new() { ["Values[LOOPIA_API_USER]"] = "check@loopiaapi", ["Values[LOOPIA_API_PASSWORD]"] = Token });
-        var added = await admin.SubmitAsync($"https://{Stack.GateHost}/issuers/new", "Save issuer",
+        var added = await admin.SubmitAsync($"{Stack.GateUrl}/issuers/new", "Save issuer",
             new(Pebble("Dns")) { ["Input.Label"] = "DNS check", ["Input.Name"] = "dns-check", ["Input.DnsProvider"] = "loopia" });
         Assert.True(added.Url.AbsolutePath == "/issuers", added.Text);
         await Stack.EventuallyAsync("Traefik has the login", async () =>
@@ -86,7 +86,7 @@ public sealed class ServiceChecks(Stack stack)
         foreach (var name in (string[])["guarded", "open"])
             await Stack.EventuallyAsync($"{name} is served", async () => await admin.StatusAsync($"https://{name}.example.com/old-admin") == 200);
 
-        var saved = await admin.SubmitAsync($"https://{Stack.GateHost}/firewall-rules/new", "Save rule", new()
+        var saved = await admin.SubmitAsync($"{Stack.GateUrl}/firewall-rules/new", "Save rule", new()
         {
             ["Input.Name"] = "Old admin page", ["Input.Conditions[0].Match"] = "StartsWith", ["Input.Conditions[0].Value"] = "/old-admin", ["Input.HostIds"] = host["/hosts/".Length..],
         });
@@ -119,7 +119,7 @@ public sealed class ServiceChecks(Stack stack)
 
         // A restart by hand works too, and through it the container itself stays.
         var container = await stack.ComposeAsync("ps", "-q", "traefik");
-        await admin.SubmitAsync($"https://{Stack.GateHost}/services", "Restart Traefik");
+        await admin.SubmitAsync($"{Stack.GateUrl}/services", "Restart Traefik");
         await Stack.EventuallyAsync("sites are back", async () => await admin.StatusAsync("https://ready.example.com/") == 200);
         await RunningAsync(admin);
         Assert.Equal(container, await stack.ComposeAsync("ps", "-q", "traefik"));

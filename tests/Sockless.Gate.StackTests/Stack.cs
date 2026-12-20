@@ -19,12 +19,14 @@ public sealed class Stack : IAsyncLifetime
 {
     public const string GateHost = "gate.example.com", LoginHost = "login.example.com";
     public const string ConfigKey = "check-config-key-0123456789", Password = "correct horse battery";
+    /// <summary>The admin page has a port of its own. Browser leads it to the one that is free on this machine.</summary>
+    public const string GateUrl = $"https://{GateHost}:8444";
     private const string SetupCode = "check-setup-code-01";
 
     private static readonly string Root = Path.GetFullPath(Path.Combine(SourceDirectory(), "..", ".."));
     public static string PebbleRoot => File.ReadAllText(Path.Combine(Root, "dev", "pebble-root.pem"));
     private static readonly string Folder = Path.Combine(Root, ".local", "stack-checks");
-    private readonly int _http = FreePort(), _https = FreePort(), _keycloak = FreePort();
+    private readonly int _http = FreePort(), _https = FreePort(), _admin = FreePort(), _keycloak = FreePort();
 
     public async ValueTask InitializeAsync()
     {
@@ -37,10 +39,10 @@ public sealed class Stack : IAsyncLifetime
             var domain = RunAsync("docker", ["build", "-q", "-t", "sockless-gate-domain:check", "-f", Path.Combine(SourceDirectory(), "domain.Dockerfile"), SourceDirectory()], TimeSpan.FromMinutes(5));
             await Task.WhenAll(build, domain, ComposeAsync("up", "-d", "--quiet-pull", "crowdsec", "keycloak", "db", "pebble", "whoami", "swede", "american", "attacker"));
             await ComposeAsync("up", "-d", "--quiet-pull");
-            await EventuallyAsync("Gate answers", async () => await Browser().StatusAsync($"https://{GateHost}/setup") == 200, TimeSpan.FromMinutes(3));
+            await EventuallyAsync("Gate answers", async () => await Browser().StatusAsync($"{GateUrl}/setup") == 200, TimeSpan.FromMinutes(3));
 
             var admin = Browser();
-            await admin.SubmitAsync($"https://{GateHost}/setup", "Create administrator",
+            await admin.SubmitAsync($"{GateUrl}/setup", "Create administrator",
                 new() { ["Input.Code"] = SetupCode, ["Input.UserName"] = "admin", ["Input.Password"] = Password });
 
             // Traefik asks less and less often until there is a first host, and the firewall has to download its rules.
@@ -63,10 +65,10 @@ public sealed class Stack : IAsyncLifetime
             await RemoveAsync();
     }
 
-    public Browser Browser() => new(_http, _https, _keycloak);
+    public Browser Browser() => new(_http, _https, _admin, _keycloak);
 
     public static Task<Page> SignInAsync(Browser browser, string name, string password = Password) =>
-        browser.SubmitAsync($"https://{GateHost}/sign-in", "Sign in", new() { ["Input.UserName"] = name, ["Input.Password"] = password });
+        browser.SubmitAsync($"{GateUrl}/sign-in", "Sign in", new() { ["Input.UserName"] = name, ["Input.Password"] = password });
 
     public async Task<Browser> AdminAsync()
     {
@@ -79,7 +81,7 @@ public sealed class Stack : IAsyncLifetime
     /// <summary>A request from one of the visitor containers in check.yaml. Returns the status, or 0 without an answer.</summary>
     public async Task<int> VisitAsync(string visitor, string url, params string[] headers) => int.Parse(await ComposeAsync(
     [
-        "exec", "-T", visitor, "sh", "-c", "curl -sk -o /dev/null -w '%{http_code}' --max-time 20 --connect-to ::traefik:443 \"$@\" || true", "curl",
+        "exec", "-T", visitor, "sh", "-c", "curl -sk -o /dev/null -w '%{http_code}' --max-time 20 --connect-to ::traefik: \"$@\" || true", "curl",
         .. headers.SelectMany(h => (string[])["-H", h]), url,
     ]));
 
@@ -162,6 +164,8 @@ public sealed class Stack : IAsyncLifetime
             GATE_HOSTNAME={GateHost}
             HTTP_PORT=127.0.0.1:{_http}
             HTTPS_PORT=127.0.0.1:{_https}
+            GATE_ADDRESS=127.0.0.1
+            GATE_PORT={_admin}
             KEYCLOAK_PORT={_keycloak}
             DB_PASSWORD=check-db-password
             TRAEFIK_CONFIG_KEY={ConfigKey}
@@ -210,7 +214,7 @@ public sealed class Stack : IAsyncLifetime
         var client = new
         {
             clientId = "sockless-gate", secret = "check-client-secret", publicClient = false, standardFlowEnabled = true,
-            redirectUris = new[] { $"https://{GateHost}/signin-oidc" }, protocolMappers = new[] { groupsMapper },
+            redirectUris = new[] { $"{GateUrl}/signin-oidc" }, protocolMappers = new[] { groupsMapper },
         };
         Write("keycloak/realm.json", JsonSerializer.Serialize(new
         {

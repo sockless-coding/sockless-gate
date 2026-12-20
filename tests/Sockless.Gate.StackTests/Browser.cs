@@ -26,7 +26,7 @@ public sealed class Browser
     private readonly HttpClient _http;
     private X509Certificate2? _served;
 
-    public Browser(int httpPort, int httpsPort, int loginPort)
+    public Browser(int httpPort, int httpsPort, int adminPort, int loginPort)
     {
         _http = new(new SocketsHttpHandler
         {
@@ -36,7 +36,7 @@ public sealed class Browser
             ConnectCallback = async (context, ct) =>
             {
                 var target = context.DnsEndPoint;
-                var port = target.Host == Stack.LoginHost ? loginPort : target.Port == 80 ? httpPort : httpsPort;
+                var port = target.Host == Stack.LoginHost ? loginPort : target.Port switch { 80 => httpPort, 8444 => adminPort, _ => httpsPort };
                 var socket = new Socket(SocketType.Stream, ProtocolType.Tcp) { NoDelay = true };
                 try
                 {
@@ -76,7 +76,7 @@ public sealed class Browser
     public async Task<Page> OpenAsync(string url) => await FollowAsync(new(url), await _http.GetAsync(url, Ct));
 
     /// <summary>Opens a page in Gate.</summary>
-    public Task<Page> GateAsync(string path) => OpenAsync($"https://{Stack.GateHost}{path}");
+    public Task<Page> GateAsync(string path) => OpenAsync($"{Stack.GateUrl}{path}");
 
     public async Task<Page> SubmitAsync(string url, string button, Dictionary<string, string>? values = null, (string Field, string Name, string Content)[]? files = null) =>
         await SubmitAsync(await OpenAsync(url), button, values, files);
@@ -151,7 +151,7 @@ public sealed class Browser
     /// <summary>Adds a host that leads to the test site, and returns its path in Gate.</summary>
     public async Task<string> AddHostAsync(string hostname, Dictionary<string, string>? values = null)
     {
-        var page = await SubmitAsync($"https://{Stack.GateHost}/hosts/new", "Add host",
+        var page = await SubmitAsync($"{Stack.GateUrl}/hosts/new", "Add host",
             new(values ?? []) { ["Input.Hostnames"] = hostname, ["Input.BackendUrl"] = "whoami" });
         Assert.True(page.Url.AbsolutePath is not "/hosts/new", $"{hostname} was not added. {page.Alert} {string.Join(" ", page.All(".field-error").Select(e => e.TextContent))}");
         return page.Url.AbsolutePath;

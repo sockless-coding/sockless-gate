@@ -116,6 +116,8 @@ Optional, through `deploy/compose.ad.yaml`. Accounts, roles, sessions and the ne
 See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin versions are pinned.
 
 - Only Traefik publishes ports. The UI is reached through a file-provider route with `lan-only` and TLS, so it doesn't depend on the config it generates.
+- The UI has its own entry point, `admin` (port 8444), published only on the server's LAN address (`GATE_ADDRESS`). The public port 443 has no route to it, so a mistake in `lan-only`, or a proxy that hides visitors' addresses, doesn't expose it. `lan-only` stays as a second check. Generated routes only use `websecure`.
+- `GATE_ADDRESS` has no default, because every network would be the only possible one. Docker can't start Traefik when the server doesn't have that address, so it has to be fixed.
 - Traefik runs under `run.sh`, which can restart it without restarting the container. It passes `HUP` and `USR1` on.
 - If Traefik is down, the UI is unreachable. Recovery is by editing the file-provider config on the host; document this.
 - `/traefik/config` must not be reachable through that UI route: the router rule excludes the path in any case, Gate refuses it under its own hostname, and it needs the shared secret.

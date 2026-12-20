@@ -77,6 +77,13 @@ GATE_SETUP_CODE=$(New-Secret)
 "@
     }
 
+    # Gate's own pages have a port of their own. Added here as well for settings made before that.
+    if (-not (Select-String -Quiet -Path $envFile -Pattern '^GATE_PORT=')) {
+        $gatePort = @(8444, 8445, 9444) | Where-Object { Test-PortFree $_ } | Select-Object -First 1
+        if (-not $gatePort) { Fail 'No free port was found. Stop whatever uses ports 8444, 8445 and 9444.' }
+        Write-Text $envFile ([IO.File]::ReadAllText($envFile).TrimEnd() + "`nGATE_ADDRESS=127.0.0.1`nGATE_PORT=$gatePort`n")
+    }
+
     # Two names, because Traefik would keep preferring a certificate that the test authority once issued for the same one.
     $script:trusted = Export-TrustedCertificate (Join-Path $local 'dynamic\dev')
     $hostname = if ($script:trusted) { 'gate.dev.localhost' } else { 'gate.localhost' }
@@ -135,6 +142,7 @@ switch ($Command) {
 
         $port = Get-Setting 'HTTPS_PORT'
         $suffix = if ($port -eq '443') { '' } else { ":$port" }
+        $gateUrl = "https://$(Get-Setting 'GATE_HOSTNAME'):$(Get-Setting 'GATE_PORT')"
         Write-Host 'Waiting for Sockless Gate...'
         $ready = $false
         for ($i = 0; $i -lt 90 -and -not $ready; $i++) {
@@ -145,7 +153,7 @@ switch ($Command) {
         if (-not $ready) { Fail 'Sockless Gate does not answer. Look at the log with: run logs gate' }
 
         Write-Host ''
-        Write-Host "  Sockless Gate   https://$(Get-Setting 'GATE_HOSTNAME')$suffix" -ForegroundColor Green
+        Write-Host "  Sockless Gate   $gateUrl" -ForegroundColor Green
         Write-Host "  Setup code      $(Get-Setting 'GATE_SETUP_CODE')   (asked for once)"
         Write-Host "  Try a site      add a host such as test.localhost with the backend: whoami"
         Write-Host "                  then open https://test.localhost$suffix"
@@ -157,7 +165,7 @@ switch ($Command) {
             Write-Host '  that. To avoid both for Gate itself: dotnet dev-certs https --trust, and then run again.'
         }
         Write-Host '  Stop with: run stop     Start over with: run reset     More: dev\README.md'
-        if (-not $env:NO_BROWSER) { Start-Process "https://$(Get-Setting 'GATE_HOSTNAME')$suffix" }
+        if (-not $env:NO_BROWSER) { Start-Process $gateUrl }
     }
     'stop' { if (Test-Path $envFile) { Invoke-Docker @compose stop } ; Write-Host 'Stopped. Everything is kept for next time.' }
     'reset' {

@@ -10,13 +10,13 @@
 | `run sample` | Fills the statistics with made-up traffic, see below |
 | `run logs gate` | Follows the log of one service: `gate`, `traefik`, `crowdsec` or `db` |
 
-Gate is at `https://gate.dev.localhost` if this PC trusts .NET's development certificate. If not, it is at `https://gate.localhost`, the browser shows a warning, and pages can flicker while loading, because browsers don't cache files from a site with a certificate warning. To fix both, run `dotnet dev-certs https --trust` (needs the .NET SDK) and then `run` again.
+Gate is at `https://gate.dev.localhost:8444` if this PC trusts .NET's development certificate. If not, it is at `https://gate.localhost:8444`, the browser shows a warning, and pages can flicker while loading, because browsers don't cache files from a site with a certificate warning. To fix both, run `dotnet dev-certs https --trust` (needs the .NET SDK) and then `run` again.
 
 After changing code, run `run` again. It listens on this PC only. Passwords are random and kept in `.local/dev`, which Git ignores.
 
 ## Things to try
 
-Names that end in `.localhost` always lead to this PC, so you can make up hosts. If the script chose another port than 443, add it to the addresses below.
+Names that end in `.localhost` always lead to this PC, so you can make up hosts. If the script chose another port than 443 for sites, add it to the addresses below.
 
 1. **A site:** add the host `test.localhost` with the backend `whoami`, and open `https://test.localhost`.
 2. **The firewall:** open `https://test.localhost/.env`. It is refused, and shows up with its rule under **Blocked requests** after about 20 seconds.

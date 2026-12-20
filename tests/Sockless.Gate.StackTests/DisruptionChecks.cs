@@ -63,7 +63,7 @@ public sealed class DisruptionChecks(Stack stack)
             await stack.ComposeAsync("start", "db", "gate");
         }
 
-        await Stack.EventuallyAsync("Gate is back", async () => await stack.Browser().StatusAsync($"https://{Stack.GateHost}/sign-in") == 200);
+        await Stack.EventuallyAsync("Gate is back", async () => await stack.Browser().StatusAsync($"{Stack.GateUrl}/sign-in") == 200);
     }
 
     [Fact]
@@ -103,7 +103,7 @@ public sealed class DisruptionChecks(Stack stack)
         await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://kept.example.com/") == 200);
 
         var file = (await stack.ScriptAsync("backup.sh")).Split(' ', '\n').First(word => word.EndsWith(".tar.gz", StringComparison.Ordinal));
-        await admin.SubmitAsync($"https://{Stack.GateHost}{host}/delete", "Delete kept");
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/delete", "Delete kept");
         await admin.AddHostAsync("later.example.com");
         await Stack.EventuallyAsync("the new site replaced the old one", async () =>
             await admin.StatusAsync("https://kept.example.com/") == 404 && await admin.StatusAsync("https://later.example.com/") == 200);

@@ -17,9 +17,9 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
   HTTPS_PORT=8443
   ```
 
-  If something on the server already uses one of them, choose another and use that number in all steps below.
+  The admin page has port 8444 (`GATE_PORT`). If something on the server already uses one of the three, choose another and use that number in all steps below.
 - [ ] `docker compose ps` shows `traefik`, `crowdsec`, `gate` and `db` running. `prepare` has exited, as it should.
-- [ ] Open `https://gate.example.com:8443` and create the first administrator. Keep this local account for good.
+- [ ] Open `https://gate.example.com:8444` and create the first administrator. Keep this local account for good.
 - [ ] The browser shows a Let's Encrypt certificate within a few minutes. That proves the DNS challenge at Loopia.
 
   If not: `docker compose logs traefik | grep -i acme`. Let's Encrypt allows 5 failed attempts per hostname and hour, so fix the cause before you try again. Then run `docker compose restart traefik`.
@@ -38,14 +38,14 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
 
 ## 3. One site from outside
 
-- [ ] In your router, forward the outside port 8443 to port 8443 on `192.0.2.10`. Leave 80 and 443 alone.
+- [ ] In your router, forward the outside port 8443 to port 8443 on `192.0.2.10`. Leave 80 and 443 alone, and never forward 8444.
 - [ ] Add the host `trial.example.com` with the backend of an unimportant site, the policy **Public** and the certificate **Let's Encrypt**.
 - [ ] Open `https://trial.example.com:8443` on a phone **with Wi-Fi off**. The site appears, without a certificate warning.
 - [ ] **The most important check:** within a minute, the visit is in the overview under your own country, not "Local network".
 
   If it says "Local network", Traefik doesn't see visitors' real addresses, so geo rules and bans can't work. The usual cause is a router or another proxy that replaces the address. Don't continue before this is solved.
 - [ ] Open `https://trial.example.com:8443/.env` on the phone. It is refused, and is in **Blocked requests** with its rule and the phone's public address. Don't try other attacks, or the phone is banned. If that happens, lift the ban under **Bans**.
-- [ ] Open `https://gate.example.com:8443` on the phone. It must not work.
+- [ ] Open `https://gate.example.com:8444` and `https://<your public address>:8444` on the phone. Neither may connect. `https://gate.example.com:8443` must not show the admin page either.
 - [ ] Make a policy that only allows a country you are not in, and give it to the trial host. The phone is refused within a few seconds. Then set it back to **Public**.
 
 ## 4. Prepare all hosts

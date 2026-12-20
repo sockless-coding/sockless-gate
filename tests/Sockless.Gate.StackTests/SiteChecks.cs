@@ -23,7 +23,7 @@ public sealed class SiteChecks(Stack stack)
         await Stack.EventuallyAsync("Gate shows the host as working", async () =>
             (await admin.GateAsync("/hosts")).All("tbody tr").Exists(r => r.TextContent.Contains("wiki.example.com") && r.QuerySelector("td:nth-child(6) .badge.success") is not null));
 
-        await admin.SubmitAsync($"https://{Stack.GateHost}{host}/delete", "Delete wiki");
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/delete", "Delete wiki");
         await Stack.EventuallyAsync("the site is gone", async () => await admin.StatusAsync("https://wiki.example.com/") == 404);
     }
 
@@ -32,24 +32,31 @@ public sealed class SiteChecks(Stack stack)
     {
         var browser = stack.Browser();
         (string, string) key = ("X-Gate-Key", Stack.ConfigKey);
-        Assert.Equal(404, await browser.StatusAsync($"https://{Stack.GateHost}/traefik/config", key));
+        Assert.Equal(404, await browser.StatusAsync($"{Stack.GateUrl}/traefik/config", key));
         Assert.Equal(404, await browser.StatusAsync("https://unknown.example.com/", key));
         Assert.Equal(404, await browser.StatusAsync("https://traefik/api/http/routers"));
 
         // ASP.NET Core ignores case in addresses, and Traefik doesn't.
         foreach (var path in (string[])["/Traefik/Config", "/TRAEFIK/config", "/%74raefik/config", "//traefik/config", "/traefik%2Fconfig", "/traefik/config/"])
-            Assert.Equal(404, await browser.StatusAsync($"https://{Stack.GateHost}{path}", key));
+            Assert.Equal(404, await browser.StatusAsync($"{Stack.GateUrl}{path}", key));
 
-        Assert.Equal(200, await browser.StatusAsync($"https://{Stack.GateHost}/sign-in"));
-        Assert.Equal(403, await stack.VisitAsync("swede", $"https://{Stack.GateHost}/sign-in"));
-        Assert.Equal(403, await stack.VisitAsync("swede", $"https://{Stack.GateHost}/sign-in", "X-Forwarded-For: 192.168.1.10", "X-Real-Ip: 192.168.1.10"));
+        Assert.Equal(200, await browser.StatusAsync($"{Stack.GateUrl}/sign-in"));
+        Assert.Equal(403, await stack.VisitAsync("swede", $"{Stack.GateUrl}/sign-in"));
+        Assert.Equal(403, await stack.VisitAsync("swede", $"{Stack.GateUrl}/sign-in", "X-Forwarded-For: 192.168.1.10", "X-Real-Ip: 192.168.1.10"));
+
+        // The port for public sites knows nothing about Gate, not even for the LAN. The other way round, Gate's own port
+        // serves no sites.
+        Assert.Equal(404, await browser.StatusAsync($"https://{Stack.GateHost}/sign-in"));
+        Assert.Equal(404, await stack.VisitAsync("swede", $"https://{Stack.GateHost}/sign-in"));
+        Assert.Equal(200, await browser.StatusAsync("https://ready.example.com/"));
+        Assert.Equal(404, await browser.StatusAsync("https://ready.example.com:8444/"));
     }
 
     [Fact]
     public async Task Policies_look_at_the_real_address()
     {
         var admin = await stack.AdminAsync();
-        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/new", "Save policy", new() { ["Input.Name"] = "Only Sweden", ["Input.Countries"] = "SE" });
+        await admin.SubmitAsync($"{Stack.GateUrl}/policies/new", "Save policy", new() { ["Input.Name"] = "Only Sweden", ["Input.Countries"] = "SE" });
         var sweden = (await admin.GateAsync("/hosts/new")).All("option").Single(o => o.TextContent.StartsWith("Only Sweden")).GetAttribute("value")!;
         await admin.AddHostAsync("geo.example.com", new() { ["Input.AccessPolicyId"] = sweden });
         await admin.AddHostAsync("lan.example.com", new() { ["Input.AccessPolicyId"] = "00000000-0000-0000-0000-000000000002" });
@@ -72,11 +79,11 @@ public sealed class SiteChecks(Stack stack)
         });
 
         // An allowed range gets in whatever its country, and only where the policy says so.
-        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.0.0/28" });
+        await admin.SubmitAsync($"{Stack.GateUrl}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.0.0/28" });
         await Stack.EventuallyAsync("the allowed range gets in", async () => await stack.VisitAsync("american", "https://geo.example.com/") == 200);
         Assert.Equal(200, await stack.VisitAsync("swede", "https://geo.example.com/"));
         Assert.Equal(403, await stack.VisitAsync("american", "https://lan.example.com/"));
-        await admin.SubmitAsync($"https://{Stack.GateHost}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.1.0/28" });
+        await admin.SubmitAsync($"{Stack.GateUrl}/policies/{sweden}", "Save policy", new() { ["Input.AllowedRanges"] = "12.0.1.0/28" });
         await Stack.EventuallyAsync("another range doesn't", async () => await stack.VisitAsync("american", "https://geo.example.com/") == 403);
     }
 }
@@ -123,7 +130,7 @@ public sealed class FirewallChecks(Stack stack)
             return link is not null;
         });
 
-        var page = await admin.SubmitAsync($"https://{Stack.GateHost}{link}", "Add exception");
+        var page = await admin.SubmitAsync($"{Stack.GateUrl}{link}", "Add exception");
         Assert.StartsWith(host, page.Url.AbsolutePath);
         await Stack.EventuallyAsync("the exception works", async () => await admin.StatusAsync("https://app.example.com/docs/.env") == 200);
         Assert.DoesNotContain("vpatch", (await admin.OpenAsync("https://app.example.com/docs/.env")).Text); // the site doesn't see it
@@ -170,7 +177,7 @@ public sealed class BanChecks(Stack stack)
 
         // The same by hand, with the address it really has.
         var address = (await stack.ComposeAsync("exec", "-T", "attacker", "hostname", "-i")).Split(' ', '\n').First(a => a.StartsWith("12.0.0."));
-        var added = await admin.SubmitAsync($"https://{Stack.GateHost}/bans/new", "Ban address", new() { ["Input.Address"] = address, ["Input.Reason"] = "Check by hand" });
+        var added = await admin.SubmitAsync($"{Stack.GateUrl}/bans/new", "Ban address", new() { ["Input.Address"] = address, ["Input.Reason"] = "Check by hand" });
         Assert.Contains("Check by hand", Assert.Single(added.All("tbody tr")).TextContent);
         await Stack.EventuallyAsync("the address is banned", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 429, limit);
         Assert.Equal(200, await stack.VisitAsync("american", "https://target.example.com/"));
@@ -192,7 +199,7 @@ public sealed class CertificateChecks(Stack stack)
         async Task UploadAsync(string path)
         {
             var (certificate, privateKey) = TestCertificates.Issue(authority, name);
-            var page = await admin.SubmitAsync($"https://{Stack.GateHost}{path}", "Save certificate",
+            var page = await admin.SubmitAsync($"{Stack.GateUrl}{path}", "Save certificate",
                 files: [("Input.Files", "site.crt", certificate), ("Input.Files", "site.key", privateKey)]);
             Assert.True(page.Url.AbsolutePath == "/certificates", $"The certificate was not saved. {page.Text}");
         }
@@ -216,7 +223,7 @@ public sealed class SignInChecks(Stack stack)
     public async Task The_sign_out_button_signs_out()
     {
         var admin = await stack.AdminAsync();
-        Assert.Equal("/sign-in", (await admin.SubmitAsync($"https://{Stack.GateHost}/hosts", "Sign out")).Url.AbsolutePath);
+        Assert.Equal("/sign-in", (await admin.SubmitAsync($"{Stack.GateUrl}/hosts", "Sign out")).Url.AbsolutePath);
         Assert.Equal("/sign-in", (await admin.GateAsync("/hosts")).Url.AbsolutePath);
     }
 
