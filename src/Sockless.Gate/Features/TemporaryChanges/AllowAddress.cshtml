@@ -1,0 +1,48 @@
+@page "/policies/{id:guid}/temporary"
+@model AllowAddressModel
+@using Sockless.Gate.Features.TemporaryChanges
+@{ ViewData["Title"] = "Let in for a while"; ViewData["Section"] = "Policies"; }
+<p class="breadcrumbs"><a href="/policies">Access policies</a> / @Model.Policy.Name / Let in for a while</p>
+<div class="page-header"><div><h1>Let in for a while</h1><p>An address that gets in through @Model.Policy.Name whatever its country, until the time is up.</p></div></div>
+<p class="callout">@(Model.Hosts.Count == 0 ? "No host uses this policy now." : $"This applies to every host with this policy: {string.Join(", ", Model.Hosts)}.")</p>
+@if (Model.Current.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Address</th><th>Until (UTC)</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var range in Model.Current)
+            {
+                <tr>
+                    <td class="mono">@range.Range</td>
+                    <td class="mono nowrap">@range.Until.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                    <td class="row-actions">
+                        <form method="post" asp-page-handler="End" asp-route-id="@Model.Id">
+                            <input type="hidden" name="range" value="@range.Range">
+                            <button class="btn" type="submit" aria-label="End access for @range.Range">End now</button>
+                        </form>
+                    </td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<form method="post" class="form">
+    <partial name="/Common/Layout/_Errors.cshtml" />
+    <section class="card">
+        <div class="field">
+            <label asp-for="Input.TemporaryRanges">Address or range</label>
+            <input asp-for="Input.TemporaryRanges" type="text" placeholder="203.0.113.7" autocapitalize="off" spellcheck="false">
+            <p class="hint">A public IP address or a range such as 203.0.113.0/24. The firewall and bans still apply.</p>
+            <field-error for="Input.TemporaryRanges" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Hours">For</label>
+            <select asp-for="Input.Hours">@foreach (var (hours, label) in TemporaryChange.Durations) { <option value="@hours">@label</option> }</select>
+            <field-error for="Input.Hours" />
+        </div>
+    </section>
+    <div class="actions"><button class="btn primary" type="submit">Let in</button><a class="btn" href="/policies">Back to policies</a></div>
+</form>
+<p class="secondary small">If Sockless Gate isn't running when the time is up, it ends when it is back.</p>

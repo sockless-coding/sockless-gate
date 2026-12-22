@@ -15,6 +15,6 @@ public sealed class ListPoliciesModel(GateDbContext db) : PageModel
     {
         db.ChangeTracker.QueryTrackingBehavior = QueryTrackingBehavior.NoTracking;
         var state = await db.LoadRoutingAsync(ct);
-        Rows = [.. state.Policies.Select(p => (p, state.Hosts.Where(h => h.AccessPolicyId == p.Id || h.Routes.Exists(r => r.AccessPolicyId == p.Id)).Select(h => h.Name).ToList()))];
+        Rows = [.. state.Policies.Select(p => (p, state.Hosts.Where(h => h.AccessPolicyId == p.Id || h.TemporaryPolicyId == p.Id || h.Routes.Exists(r => r.AccessPolicyId == p.Id)).Select(h => h.Name).ToList()))];
     }
 }

@@ -14,9 +14,9 @@
         {
             <tr>
                 <td>@policy.Name @if (policy.BuiltIn) { <span class="badge">Built in</span> }</td>
-                <td title="@string.Join(", ", policy.Countries.Select(CountryCodes.Name))">@policy.Summary</td>
+                <td title="@string.Join(", ", policy.Countries.Select(CountryCodes.Name))">@policy.Summary@if (policy.TemporaryRanges.Exists(r => r.Until > DateTimeOffset.UtcNow)) { <text> </text><span class="badge warning">Partly temporary</span> }</td>
                 <td>@(hosts.Count == 0 ? "Not used" : string.Join(", ", hosts))</td>
-                @if (manage) { <td class="row-actions">@if (!policy.BuiltIn) { <a class="btn" href="/policies/@policy.Id" aria-label="Edit @policy.Name">Edit</a> }</td> }
+                @if (manage) { <td class="row-actions">@if (!policy.BuiltIn) { <a class="btn" href="/policies/@policy.Id/temporary" aria-label="Let an address in for a while through @policy.Name">Let in for a while</a> <a class="btn" href="/policies/@policy.Id" aria-label="Edit @policy.Name">Edit</a> }</td> }
             </tr>
         }
         </tbody>

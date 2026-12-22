@@ -17,6 +17,21 @@ public sealed class AccessPolicy
     /// <summary>Let in whatever their country, see <see cref="AddressRange"/>. Only for geo policies.</summary>
     public List<string> AllowedRanges { get; set; } = [];
 
+    /// <summary>The same with an end.</summary>
+    public List<TemporaryRange> TemporaryRanges { get; set; } = [];
+
+    /// <summary>Everything that is let in at this moment.</summary>
+    public List<string> RangesAt(DateTimeOffset now) =>
+        [.. AllowedRanges.Concat(TemporaryRanges.Where(r => r.Until > now).Select(r => r.Range)).Distinct().Order(StringComparer.Ordinal)];
+
+    public bool RemoveEnded(DateTimeOffset now)
+    {
+        if (TemporaryRanges.TrueForAll(r => r.Until > now))
+            return false;
+        TemporaryRanges = TemporaryRanges.FindAll(r => r.Until > now);
+        return true;
+    }
+
     public bool IsGeo => Kind is AccessKind.AllowCountries or AccessKind.BlockCountries;
 
     /// <summary>The two built-in policies can be assigned but not changed or removed.</summary>
@@ -30,14 +45,14 @@ public sealed class AccessPolicy
         _ => $"Everywhere except {string.Join(", ", Countries)}{Extra}",
     };
 
-    private string Extra => AllowedRanges.Count switch
+    private string Extra => RangesAt(DateTimeOffset.UtcNow).Count switch
     {
         0 => "",
         1 => ", plus 1 address range",
         var count => $", plus {count} address ranges",
     };
 
-    public object Snapshot() => new { Id, Name, Kind = Kind.ToString(), Countries, AllowedRanges };
+    public object Snapshot() => new { Id, Name, Kind = Kind.ToString(), Countries, AllowedRanges, TemporaryRanges };
 }
 
 public static class CountryCodes

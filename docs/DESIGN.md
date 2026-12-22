@@ -53,6 +53,7 @@ src/Sockless.Gate/
   Features/
     Hosts/            create, update, delete, list and get hosts; path routes; status; import
     Policies/         access (geo) policies
+    TemporaryChanges/ access, maintenance and addresses that end by themselves
     Certificates/     upload, replace, delete and list; publishing to Traefik
     TraefikConfig/    GetConfig (polled by Traefik), generation, final check
     Users/            users and roles
@@ -143,7 +144,8 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See visited pages | no | yes | yes |
 | See what Strict would refuse | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
-| Assign existing policies to hosts | no | yes | yes |
+| Assign existing policies to hosts, also for a while | no | yes | yes |
+| Let an address in through a geo policy for a while | no | no | yes |
 | Create or change policies, sign-in services and WAF settings | no | no | yes |
 | See, add and lift bans | no | yes | yes |
 | See certificates and expiry | yes | yes | yes |
@@ -362,6 +364,17 @@ A host in maintenance shows a page to visitors from outside and stays open for t
 - The LAN ranges are the ones of `lan-only`, so they are only written down once.
 - LAN-only hosts and path routes don't get it. The LAN would always pass, and outsiders don't need to know.
 
+### Temporary changes
+
+A host can have another access policy or a maintenance page for a while, and a geo policy can let in an address for a while (`Features/TemporaryChanges`). It lasts from an hour to 30 days.
+
+- **It is stored next to the normal setting**, which stays as it is. `TraefikConfigGenerator` decides at every poll which one applies. Nothing has to be put back at the end, and edits made in the meantime stay.
+- It ends within seconds, at Traefik's next poll. **If Gate is down at that moment, the change lasts until it is back**, because Traefik keeps the last config. The pages say so.
+- `RoutingState.Validate` checks the temporary policy next to the normal one, whatever the time is. So a site without the WAF can't be opened for a while, and neither the start nor the end can break a rule.
+- Path routes with a policy of their own keep it.
+- A worker (`EndTemporaryChanges`) clears what is over and writes the audit entry, as `system`. Nothing depends on it.
+- Undoing a change never brings back something temporary that is over by now.
+
 ### Redirects
 
 A host either has a backend or redirects to another address. It keeps its certificate, access policy, firewall and statistics, and path routes still lead to their own backends.
@@ -433,10 +446,10 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 
 ### Data model
 
-- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance, access policy, sign-in service, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
+- **Host**: name, hostnames, backend URL or redirect, enabled, maintenance and its end, access policy, temporary access policy and its end, sign-in service, WAF on/off, firewall level, CrowdSec outage choice, limit per visitor, security headers, compression, certificate choice
 - **HostRoute**: path, backend URL, strip prefix, optional access policy and limit of its own, no sign-in
 - **Certificate**: name, DNS names, issuer, validity, chain, encrypted key
-- **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are always let in
+- **AccessPolicy**: public | allowed countries | blocked countries | LAN only; geo policies also have address ranges that are let in always or until a certain time
 - **SignInService**: name, address, response headers
 - **RuleException**: host, rule, path, description
 - **RoutingSettings**: one row with the defaults for all hosts, and the certificate choice for Gate's own address

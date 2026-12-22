@@ -101,6 +101,7 @@ public sealed class RestoreVersionModel(GateDbContext db, RoutingChange routing)
         if (await db.Audit.AsNoTracking().FirstOrDefaultAsync(a => a.Id == Id, ct) is not { } entry || EarlierVersion.Of(entry) is not { } version)
             return false;
         (Entry, Version) = (entry, version);
+        EarlierVersion.RemoveEnded(version, DateTimeOffset.UtcNow);
 
         // Only to show. The change itself reads everything again, under a lock.
         var state = await db.LoadRoutingAsync(ct);

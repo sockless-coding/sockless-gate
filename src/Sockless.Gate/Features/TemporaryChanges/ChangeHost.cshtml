@@ -1,0 +1,62 @@
+@page "/hosts/{id:guid}/temporary"
+@model ChangeHostModel
+@using Sockless.Gate.Features.TemporaryChanges
+@{ var host = Model.Host; var now = Model.State.Now; ViewData["Title"] = "Change for a while"; ViewData["Section"] = "Hosts"; }
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / <a href="/hosts/@Model.Id">@host.Name</a> / Change for a while</p>
+<div class="page-header"><div><h1>Change for a while</h1><p>It ends by itself, and the normal settings of @host.Name apply again. You can also end it earlier here.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+<section class="card">
+    <h2>Who can reach it</h2>
+    @if (host.HasTemporaryPolicy(now))
+    {
+        <p><span class="badge warning">Temporary</span> @Model.State.PolicyNow(host)!.Name until @TemporaryChange.Show(host.TemporaryPolicyUntil!.Value). Then it is @Model.Normal.Name again.</p>
+        <form method="post" asp-page-handler="EndAccess" asp-route-id="@Model.Id"><button class="btn" type="submit">End it now</button></form>
+    }
+    else
+    {
+        <p>Normally: @Model.Normal.Name (@Model.Normal.Summary).</p>
+    }
+    <form method="post" asp-page-handler="Access" asp-route-id="@Model.Id" class="form">
+        <div class="field">
+            <label asp-for="Input.TemporaryPolicyId">Access policy</label>
+            <select asp-for="Input.TemporaryPolicyId">
+                @foreach (var policy in Model.State.Policies.Where(p => p.Id != host.AccessPolicyId)) { <option value="@policy.Id">@policy.Name: @policy.Summary</option> }
+            </select>
+            <p class="hint">Path routes with a policy of their own keep it. The firewall and bans still apply.</p>
+            <field-error for="Input.TemporaryPolicyId" />
+        </div>
+        <div class="field">
+            <label asp-for="Input.Hours">For</label>
+            <select asp-for="Input.Hours">@foreach (var (hours, label) in TemporaryChange.Durations) { <option value="@hours">@label</option> }</select>
+            <field-error for="Input.Hours" />
+        </div>
+        <div class="actions"><button class="btn primary" type="submit">Change access</button></div>
+    </form>
+</section>
+<section class="card">
+    <h2>Maintenance</h2>
+    @if (host.InMaintenance(now) && host.MaintenanceUntil is null)
+    {
+        <p>This host is in maintenance until someone ends it under <a href="/hosts/@Model.Id/edit">Edit host</a>.</p>
+    }
+    else
+    {
+        @if (host.InMaintenance(now))
+        {
+            <p><span class="badge warning">Maintenance</span> Until @TemporaryChange.Show(host.MaintenanceUntil!.Value).</p>
+            <form method="post" asp-page-handler="EndMaintenance" asp-route-id="@Model.Id"><button class="btn" type="submit">End maintenance now</button></form>
+        }
+        else
+        {
+            <p>Visitors see a page that says the site is back soon. The local network still gets in.</p>
+        }
+        <form method="post" asp-page-handler="Maintenance" asp-route-id="@Model.Id" class="form">
+            <div class="field">
+                <label for="maintenance-hours">For</label>
+                <select id="maintenance-hours" name="Input.Hours">@foreach (var (hours, label) in TemporaryChange.Durations) { <option value="@hours" selected="@(hours == Model.Input.Hours)">@label</option> }</select>
+            </div>
+            <div class="actions"><button class="btn" type="submit">Start maintenance</button></div>
+        </form>
+    }
+</section>
+<p class="secondary small">If Sockless Gate isn't running at that moment, the change ends when it is back.</p>

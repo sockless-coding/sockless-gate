@@ -61,14 +61,14 @@ public static class TraefikConfigGenerator
         foreach (var host in state.Hosts.Where(h => h.Enabled))
         {
             var hostRule = string.Join(" || ", host.Hostnames.Select(name => $"Host(`{name}`)"));
-            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.AccessPolicyId, host.RateLimit, signIn: true, strip: null);
+            AddRouter(host.RouterName, hostRule, host.RedirectTo is null ? host.BackendUrl : null, host.SkipBackendTlsVerify, host, host.PolicyAt(state.Now), host.RateLimit, signIn: true, strip: null);
 
             foreach (var route in host.Routes)
             {
                 // A path must not match its neighbours: /api should cover /api and /api/x, but not /apix.
                 var path = route.PathPrefix;
                 AddRouter(route.RouterName(host), $"({hostRule}) && (Path(`{path}`) || PathPrefix(`{path}/`))", route.BackendUrl,
-                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.AccessPolicyId, route.RateLimit ?? host.RateLimit, !route.SkipSignIn, route.StripPrefix ? path : null);
+                    route.SkipBackendTlsVerify, host, route.AccessPolicyId ?? host.PolicyAt(state.Now), route.RateLimit ?? host.RateLimit, !route.SkipSignIn, route.StripPrefix ? path : null);
             }
         }
 
@@ -89,14 +89,15 @@ public static class TraefikConfigGenerator
             }
             else
             {
-                if (host.Maintenance)
+                if (host.InMaintenance(state.Now))
                     chain.Add(Maintenance);
                 chain.Add(GeoEnrich);
                 if (policy.IsGeo)
                 {
                     // One middleware per distinct rule, so identical policies share an instance. It must follow GeoEnrich.
-                    var geo = GeoName(policy);
-                    middlewares.TryAdd(geo, GeoMiddleware(policy));
+                    var ranges = policy.RangesAt(state.Now);
+                    var geo = GeoName(policy, ranges);
+                    middlewares.TryAdd(geo, GeoMiddleware(policy, ranges));
                     chain.Add(geo);
                 }
             }
@@ -198,15 +199,15 @@ public static class TraefikConfigGenerator
     }
 
     /// <summary>Says everything that differs between two geo middlewares, because policies with the same name share one.</summary>
-    private static string GeoName(AccessPolicy policy)
+    private static string GeoName(AccessPolicy policy, List<string> ranges)
     {
         var name = $"geo-{(policy.Kind == AccessKind.AllowCountries ? "allow" : "block")}-{string.Join('-', policy.Countries).ToLowerInvariant()}";
-        return policy.AllowedRanges.Count == 0
+        return ranges.Count == 0
             ? name
-            : $"{name}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(',', policy.AllowedRanges))))[..16]}";
+            : $"{name}-{Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(string.Join(',', ranges))))[..16]}";
     }
 
-    private static Middleware GeoMiddleware(AccessPolicy policy)
+    private static Middleware GeoMiddleware(AccessPolicy policy, List<string> ranges)
     {
         var allow = policy.Kind == AccessKind.AllowCountries;
         string[] countries = [.. policy.Countries];
@@ -214,7 +215,7 @@ public static class TraefikConfigGenerator
             Mode: "block", CountryHeader: "X-IPCountry", LogStatusDetailHeader: "X-Geoblock-Decision", IpHeaders: ["x-real-ip"],
             AllowPrivate: true, BanIfError: true, DefaultAllow: !allow,
             AllowedCountries: allow ? countries : null, BlockedCountries: allow ? null : countries,
-            AllowedIpBlocks: policy.AllowedRanges.Count == 0 ? null : [.. policy.AllowedRanges])));
+            AllowedIpBlocks: ranges.Count == 0 ? null : [.. ranges])));
     }
 
     private static bool SetsRulesOff(HttpSection http, string middleware) =>

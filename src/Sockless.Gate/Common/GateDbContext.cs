@@ -2,6 +2,7 @@ using System.Text.Json;
 using Microsoft.AspNetCore.Identity.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.ChangeTracking;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Common;
@@ -44,6 +45,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(h => h.FirewallLevel).HasConversion<string>().HasDefaultValue(FirewallLevel.Standard);
             e.Property(h => h.RateLimit).HasConversion<string>().HasDefaultValue(RateLimit.Off);
             e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.AccessPolicyId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<AccessPolicy>().WithMany().HasForeignKey(h => h.TemporaryPolicyId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<SignInService>().WithMany().HasForeignKey(h => h.SignInServiceId).OnDelete(DeleteBehavior.Restrict);
             e.HasOne<Certificate>().WithMany().HasForeignKey(h => h.CertificateId).OnDelete(DeleteBehavior.Restrict);
             e.HasMany(h => h.Exceptions).WithOne().HasForeignKey(x => x.HostId).OnDelete(DeleteBehavior.Cascade);
@@ -94,10 +96,11 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         {
             e.Property(p => p.Id).ValueGeneratedNever();
             e.Property(p => p.Kind).HasConversion<string>();
+            AsJson(e.Property(p => p.TemporaryRanges)).HasDefaultValueSql("'[]'::jsonb");
             e.HasIndex(p => p.Name).IsUnique();
             e.HasData(
-                new { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public, Countries = new List<string>(), AllowedRanges = new List<string>() },
-                new { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly, Countries = new List<string>(), AllowedRanges = new List<string>() });
+                new { Id = AccessPolicy.PublicId, Name = "Public", Kind = AccessKind.Public, Countries = new List<string>(), AllowedRanges = new List<string>(), TemporaryRanges = new List<TemporaryRange>() },
+                new { Id = AccessPolicy.LanOnlyId, Name = "LAN only", Kind = AccessKind.LanOnly, Countries = new List<string>(), AllowedRanges = new List<string>(), TemporaryRanges = new List<TemporaryRange>() });
         });
         builder.Entity<Certificate>(e =>
         {
@@ -130,9 +133,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         builder.Entity<FirewallRule>(e =>
         {
             e.Property(r => r.Id).ValueGeneratedNever();
-            e.Property(r => r.Conditions).HasColumnType("jsonb").HasConversion(
-                list => JsonSerializer.Serialize(list, (JsonSerializerOptions?)null), json => JsonSerializer.Deserialize<List<RuleCondition>>(json, (JsonSerializerOptions?)null)!,
-                new ValueComparer<List<RuleCondition>>((a, b) => a!.SequenceEqual(b!), list => list.Aggregate(0, HashCode.Combine), list => list.ToList()));
+            AsJson(e.Property(r => r.Conditions));
         });
         builder.Entity<AuditEntry>(e =>
         {
@@ -142,6 +143,10 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.HasIndex(a => a.Action);
         });
     }
+
+    private static PropertyBuilder<List<T>> AsJson<T>(PropertyBuilder<List<T>> list) => list.HasColumnType("jsonb").HasConversion(
+        items => JsonSerializer.Serialize(items, (JsonSerializerOptions?)null), json => JsonSerializer.Deserialize<List<T>>(json, (JsonSerializerOptions?)null)!,
+        new ValueComparer<List<T>>((a, b) => a!.SequenceEqual(b!), items => items.Aggregate(0, (hash, item) => HashCode.Combine(hash, item)), items => items.ToList()));
 
     /// <summary>Serialises changes that must see each other. Released when the transaction ends.</summary>
     public Task LockAsync(GateLock which, CancellationToken ct) =>

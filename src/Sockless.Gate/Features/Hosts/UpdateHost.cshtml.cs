@@ -14,11 +14,15 @@ public sealed class UpdateHostModel(GateDbContext db, RoutingChange routing) : H
 
     [BindProperty(SupportsGet = true)] public Guid Id { get; set; }
 
+    /// <summary>The form only has the normal settings, so it says when others apply.</summary>
+    public bool HasTemporaryChange { get; private set; }
+
     public async Task<IActionResult> OnGetAsync(CancellationToken ct)
     {
         if (await _db.Hosts.AsNoTracking().FirstOrDefaultAsync(h => h.Id == Id, ct) is not { } host)
             return NotFound();
         Input = HostInput.From(host);
+        HasTemporaryChange = host.HasTemporaryPolicy(DateTimeOffset.UtcNow) || (host.MaintenanceUntil is not null && host.InMaintenance(DateTimeOffset.UtcNow));
         await LoadChoicesAsync(ct);
         return Page();
     }

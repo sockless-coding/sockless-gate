@@ -3,7 +3,8 @@
 @using Sockless.Gate.Features.Hosts
 @{
     var host = Model.Host;
-    var policy = Model.State.Policy(host.AccessPolicyId)!;
+    var policy = Model.State.PolicyNow(host)!;
+    var temporary = host.HasTemporaryPolicy(Model.State.Now);
     var manage = User.Can(Capabilities.ManageHosts);
     ViewData["Title"] = host.Name; ViewData["Section"] = "Hosts";
     string OnOff(bool on) => on ? "On" : "Off";
@@ -13,12 +14,14 @@
     <div>
         <h1>@host.Name</h1>
         <p><span class="badge @Model.Status.Tone">@Model.Status.Label</span> @Model.Status.Detail</p>
-        @if (host is { Enabled: true, Maintenance: true }) { <p><span class="badge warning">Maintenance</span> Visitors from outside see the maintenance page.</p> }
+        @if (host.Enabled && host.InMaintenance(Model.State.Now)) { <p><span class="badge warning">Maintenance</span> Visitors from outside see the maintenance page@(host.MaintenanceUntil is { } end ? $" until {TemporaryChange.Show(end)}" : "").</p> }
+        @if (temporary) { <p><span class="badge warning">Temporary access</span> @policy.Name until @TemporaryChange.Show(host.TemporaryPolicyUntil!.Value). Then it is @Model.State.Policy(host.AccessPolicyId)!.Name again.</p> }
     </div>
     <div class="actions">
         <a class="btn" href="/overview/@host.Id">Statistics</a>
         @if (manage)
         {
+            <a class="btn" href="/hosts/@host.Id/temporary">Change for a while</a>
             <a class="btn" href="/hosts/@host.Id/edit">Edit host</a>
             <a class="btn danger" href="/hosts/@host.Id/delete">Delete host</a>
         }

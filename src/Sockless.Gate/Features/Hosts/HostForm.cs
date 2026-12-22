@@ -87,6 +87,8 @@ public sealed class HostInput : IValidatableObject
         host.BackendUrl = string.IsNullOrWhiteSpace(BackendUrl) ? "" : NormalizeBackend(BackendUrl);
         host.SkipBackendTlsVerify = SkipBackendTlsVerify;
         host.Enabled = Enabled;
+        if (!Maintenance || !host.Maintenance)
+            host.MaintenanceUntil = null;
         host.Maintenance = Maintenance;
         host.AccessPolicyId = AccessPolicyId;
         host.SignInServiceId = SignInServiceId;
