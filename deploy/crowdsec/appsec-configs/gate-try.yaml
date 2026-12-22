@@ -1,6 +1,12 @@
 # For the listeners that try Strict. CrowdSec runs the out-of-band rules after the visitor has an answer.
 name: sockless-gate/try
 default_remediation: ban
+# What crowdsecurity/appsec-default blocks with. That one also runs experimental rules out of band. When one of them
+# matches, the OWASP rules no longer look at the request: "no user agent" would hide everything a script sends.
+inband_rules:
+  - crowdsecurity/base-config
+  - crowdsecurity/vpatch-*
+  - crowdsecurity/generic-*
 inband:
   on_match:
     # Remembered for the check below. Nothing else uses this score.

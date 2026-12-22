@@ -28,11 +28,12 @@ appsec_configs: [crowdsecurity/appsec-default, sockless-gate/strict-nextcloud, s
 labels: { type: appsec }
 ---
 # Standard, which also reports what Strict would refuse. Nobody waits for that: it is checked after the answer.
+# No crowdsecurity/appsec-default here: gate-try.yaml says why.
 source: appsec
 name: try-strict
 listen_addr: 0.0.0.0:7425
 routines: 4
-appsec_configs: [crowdsecurity/appsec-default, sockless-gate/standard, sockless-gate/try-strict, sockless-gate/try, sockless-gate/custom, sockless-gate/exceptions]
+appsec_configs: [sockless-gate/try, sockless-gate/standard, sockless-gate/try-strict, sockless-gate/custom, sockless-gate/exceptions]
 labels: { type: appsec }
 ---
 # The same for Strict with the exceptions for Nextcloud.
@@ -40,5 +41,5 @@ source: appsec
 name: try-strict-nextcloud
 listen_addr: 0.0.0.0:7426
 routines: 4
-appsec_configs: [crowdsecurity/appsec-default, sockless-gate/standard, sockless-gate/try-strict-nextcloud, sockless-gate/try, sockless-gate/custom, sockless-gate/exceptions]
+appsec_configs: [sockless-gate/try, sockless-gate/standard, sockless-gate/try-strict-nextcloud, sockless-gate/custom, sockless-gate/exceptions]
 labels: { type: appsec }
