@@ -4,6 +4,7 @@ A self-hosted control plane for [Traefik](https://traefik.io/) and [CrowdSec](ht
 
 - **Hosts and routes:** hostnames, aliases and path routes, each with its own backend. A host can also redirect to another address.
 - **Protection per host:** web application firewall, geo rules, LAN-only access, sign-in before the site, limits per visitor, security headers.
+- **Temporary changes:** open a site for two hours, or let one address in until next week. It ends by itself.
 - **Certificates:** automatic ones through ACME (Let's Encrypt or a company CA), or uploaded PFX and PEM files.
 - **Overview:** traffic, blocked requests by reason and country, errors and response times, for all sites or one.
 - **Alerts** by webhook or email, for example when a certificate isn't renewed or CrowdSec is down.
@@ -171,6 +172,15 @@ This was tested with a stand-in, not with Authelia or Authentik themselves.
 While you work on a site, turn on **Maintenance** for its host. Visitors from outside then get a page that says it is back soon, with the status 503, which search engines understand. The local network still reaches the site.
 
 To change the page, edit `deploy/pages/maintenance.html`. It works at once, without a restart.
+
+## Temporary changes
+
+- **A site:** on the host's page, choose **Change for a while**. Give it another access policy, or put it in maintenance, for an hour up to 30 days.
+- **An address:** under **Access policies**, choose **Let in for a while** at a geo policy. The address then gets in through that policy whatever its country, on every host that uses it. Only Admins can do this.
+
+The normal settings stay as they are and apply again when the time is up. You can also end a change earlier on the same page. The firewall and bans always apply.
+
+If Sockless Gate isn't running when the time is up, the change ends when it is back.
 
 ## Alerts
 

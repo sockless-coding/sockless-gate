@@ -76,7 +76,7 @@ public sealed class EditPolicyModel(GateDbContext db, RoutingChange routing) : P
         return Finish("Policy deleted.", await routing.ApplyAsync(state =>
         {
             var policy = Editable(state);
-            if (state.Hosts.Find(h => h.AccessPolicyId == Id || h.Routes.Exists(r => r.AccessPolicyId == Id)) is { } user)
+            if (state.Hosts.Find(h => h.AccessPolicyId == Id || h.TemporaryPolicyId == Id || h.Routes.Exists(r => r.AccessPolicyId == Id)) is { } user)
                 throw new ChangeRejectedException($"'{policy.Name}' is still used by {user.Name}. Give that host another policy first.");
             state.Policies.Remove(policy);
             return new("policy.deleted", policy.Name, policy.Snapshot(), null);

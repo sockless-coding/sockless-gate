@@ -26,7 +26,14 @@ public sealed class ProxyHost
     /// <summary>Visitors from outside get a page that says so. The local network still reaches the site, to work on it.</summary>
     public bool Maintenance { get; set; }
 
+    /// <summary>When maintenance ends by itself. Null means that someone ends it.</summary>
+    public DateTimeOffset? MaintenanceUntil { get; set; }
+
     public Guid AccessPolicyId { get; set; } = AccessPolicy.PublicId;
+
+    /// <summary>Applies instead of the normal policy until the time below, also to paths without a policy of their own.</summary>
+    public Guid? TemporaryPolicyId { get; set; }
+    public DateTimeOffset? TemporaryPolicyUntil { get; set; }
 
     /// <summary>Visitors sign in there first. Null means the site is open to everyone the access policy lets in.</summary>
     public Guid? SignInServiceId { get; set; }
@@ -53,9 +60,26 @@ public sealed class ProxyHost
     public string PrimaryHostname => Hostnames[0];
     public string RouterName => $"{PrimaryHostname.Replace('.', '-')}-{Id.ToString("N")[..8]}";
 
+    public bool HasTemporaryPolicy(DateTimeOffset now) => TemporaryPolicyId is not null && TemporaryPolicyUntil > now;
+
+    /// <summary>The policy that applies at this moment.</summary>
+    public Guid PolicyAt(DateTimeOffset now) => HasTemporaryPolicy(now) ? TemporaryPolicyId!.Value : AccessPolicyId;
+    public bool InMaintenance(DateTimeOffset now) => Maintenance && !(MaintenanceUntil <= now);
+
+    /// <summary>Forgets what is over. It had no effect any more, so this only tidies up.</summary>
+    public bool RemoveEnded(DateTimeOffset now)
+    {
+        var (policy, maintenance) = (TemporaryPolicyId is not null && !HasTemporaryPolicy(now), Maintenance && !InMaintenance(now));
+        if (policy)
+            (TemporaryPolicyId, TemporaryPolicyUntil) = (null, null);
+        if (maintenance)
+            (Maintenance, MaintenanceUntil) = (false, null);
+        return policy || maintenance;
+    }
+
     public object Snapshot() => new
     {
-        Id, Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, AccessPolicyId, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
+        Id, Name, Hostnames, BackendUrl, SkipBackendTlsVerify, RedirectTo, RedirectKeepsPath, RedirectPermanent, Enabled, Maintenance, MaintenanceUntil, AccessPolicyId, TemporaryPolicyId, TemporaryPolicyUntil, SignInServiceId, WafEnabled, FirewallLevel = FirewallLevel.ToString(), CrowdSecOutage = CrowdSecOutage?.ToString(), RateLimit = RateLimit.ToString(), SecureHeaders, Compress,
         CertificateSource = CertificateSource.ToString(), AcmeResolver, AcmeWildcard, CertificateId,
         Routes = Routes.Select(r => r.Snapshot()).ToArray(),
         Exceptions = Exceptions.Select(e => e.Snapshot()).ToArray(),

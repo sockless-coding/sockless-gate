@@ -77,6 +77,24 @@ public sealed class SiteChecks(Stack stack)
     }
 
     [Fact]
+    public async Task A_site_opens_for_a_while_and_closes_by_itself()
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync("briefly.example.com", new() { ["Input.AccessPolicyId"] = "00000000-0000-0000-0000-000000000002" });
+        await Stack.EventuallyAsync("the LAN gets in", async () => await admin.StatusAsync("https://briefly.example.com/") == 200);
+        Assert.Equal(403, await stack.VisitAsync("swede", "https://briefly.example.com/"));
+
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/temporary", "Change access", new() { ["Input.TemporaryPolicyId"] = "00000000-0000-0000-0000-000000000001", ["Input.Hours"] = "1" });
+        await Stack.EventuallyAsync("everyone gets in", async () => await stack.VisitAsync("swede", "https://briefly.example.com/") == 200);
+        Assert.Equal(403, await stack.VisitAsync("swede", "https://briefly.example.com/.env")); // the firewall stays on
+
+        // Instead of waiting for an hour.
+        await stack.ComposeAsync("exec", "-T", "db", "psql", "-U", "gate", "-c", "UPDATE \"Hosts\" SET \"TemporaryPolicyUntil\" = now() WHERE \"TemporaryPolicyId\" IS NOT NULL");
+        await Stack.EventuallyAsync("it is closed again", async () => await stack.VisitAsync("swede", "https://briefly.example.com/") == 403);
+        Assert.Equal(200, await admin.StatusAsync("https://briefly.example.com/"));
+    }
+
+    [Fact]
     public async Task A_sign_in_service_decides_who_gets_in()
     {
         var admin = await stack.AdminAsync();

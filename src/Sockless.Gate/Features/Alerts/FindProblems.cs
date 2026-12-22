@@ -104,7 +104,7 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
     private async Task CheckBackendsAsync(RoutingState state, List<Problem> found, List<string> unknown, CancellationToken ct)
     {
         // Whoever puts a host in maintenance expects its backend to go away.
-        var checks = BackendCheck.For(state.Hosts.Where(h => h is { Enabled: true, Maintenance: false }));
+        var checks = BackendCheck.For(state.Hosts.Where(h => h.Enabled && !h.InMaintenance(state.Now)));
         if (checks.Count == 0)
             return;
         var backends = await traefik.GetBackendsAsync(ct);

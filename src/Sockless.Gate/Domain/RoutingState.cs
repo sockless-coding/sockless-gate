@@ -12,6 +12,8 @@ public sealed record RoutingLimits(IReadOnlyList<string> ReservedHostnames, IRea
 /// <summary>Everything that decides the Traefik config. Rules here hold for every change and every poll.</summary>
 public sealed partial class RoutingState
 {
+    /// <summary>Decides which temporary changes still apply.</summary>
+    public DateTimeOffset Now { get; init; } = DateTimeOffset.UtcNow;
     public RoutingSettings Settings { get; init; } = new();
     public List<ProxyHost> Hosts { get; init; } = [];
     public List<AccessPolicy> Policies { get; init; } = [];
@@ -24,6 +26,7 @@ public sealed partial class RoutingState
     public OutageAction CrowdSecOutage(ProxyHost host) => host.CrowdSecOutage ?? Settings.CrowdSecOutage;
 
     public AccessPolicy? Policy(Guid id) => Policies.Find(p => p.Id == id);
+    public AccessPolicy? PolicyNow(ProxyHost host) => Policy(host.PolicyAt(Now));
     public SignInService? SignInService(Guid? id) => SignInServices.Find(s => s.Id == id);
     public Certificate? Certificate(Guid? id) => Certificates.Find(c => c.Id == id);
 
@@ -70,6 +73,14 @@ public sealed partial class RoutingState
             else
                 CheckBackend(host.BackendUrl, limits, message => Add(nameof(host.BackendUrl), message));
             CheckProtection(host, host.AccessPolicyId, message => Add(nameof(host.WafEnabled), message));
+            // Checked whatever the time is, so that neither the start nor the end can break a rule.
+            if (host.TemporaryPolicyId is { } temporary)
+            {
+                CheckProtection(host, temporary, message => Add(nameof(host.TemporaryPolicyId), message));
+                if (host.TemporaryPolicyUntil is null)
+                    Add(nameof(host.TemporaryPolicyUntil), "A temporary access policy needs an end.");
+            }
+
             CheckCertificate(host, Add);
             if (host.SignInServiceId is { } signIn && SignInService(signIn) is null)
                 Add(nameof(host.SignInServiceId), "The sign-in service no longer exists.");
@@ -115,7 +126,9 @@ public sealed partial class RoutingState
                 violations.Add(new(null, nameof(policy.Countries), $"'{code}' is not a two-letter country code."));
             foreach (var problem in policy.AllowedRanges.Select(AddressRange.Problem).OfType<string>())
                 violations.Add(new(null, nameof(policy.AllowedRanges), problem));
-            if (policy.AllowedRanges.Count > AddressRange.MaxPerPolicy)
+            foreach (var problem in policy.TemporaryRanges.Select(r => AddressRange.Problem(r.Range)).OfType<string>())
+                violations.Add(new(null, nameof(policy.TemporaryRanges), problem));
+            if (policy.AllowedRanges.Count + policy.TemporaryRanges.Count > AddressRange.MaxPerPolicy)
                 violations.Add(new(null, nameof(policy.AllowedRanges), $"A policy can have at most {AddressRange.MaxPerPolicy} address ranges."));
         }
 

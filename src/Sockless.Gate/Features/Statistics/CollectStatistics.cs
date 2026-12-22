@@ -126,11 +126,12 @@ public sealed class CollectStatistics(
 
     private static async Task<Dictionary<string, RouterInfo>> RoutersAsync(GateDbContext db, CancellationToken ct)
     {
+        var now = DateTimeOffset.UtcNow;
         var hosts = await db.Hosts.AsNoTracking().Include(h => h.Routes).ToListAsync(ct);
         var access = await db.AccessPolicies.AsNoTracking().ToDictionaryAsync(p => p.Id, p => p.Kind, ct);
         return hosts.SelectMany(h => h.Routes
-                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.AccessPolicyId], (r.RateLimit ?? h.RateLimit) != RateLimit.Off)))
-                .Append((Name: h.RouterName, Info: new(h.Id, access[h.AccessPolicyId], h.RateLimit != RateLimit.Off))))
+                .Select(r => (Name: r.RouterName(h), Info: new RouterInfo(h.Id, access[r.AccessPolicyId ?? h.PolicyAt(now)], (r.RateLimit ?? h.RateLimit) != RateLimit.Off)))
+                .Append((Name: h.RouterName, Info: new(h.Id, access[h.PolicyAt(now)], h.RateLimit != RateLimit.Off))))
             .ToDictionary(r => r.Name, r => r.Info);
     }
 

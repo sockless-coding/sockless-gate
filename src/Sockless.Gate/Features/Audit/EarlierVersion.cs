@@ -43,6 +43,15 @@ public static class EarlierVersion
         return host;
     }
 
+    /// <summary>What was temporary then and is over by now doesn't come back.</summary>
+    public static void RemoveEnded(object version, DateTimeOffset now)
+    {
+        if (version is ProxyHost host)
+            host.RemoveEnded(now);
+        else if (version is AccessPolicy policy)
+            policy.RemoveEnded(now);
+    }
+
     public static string NameOf(object version) => version switch
     {
         ProxyHost host => host.Name,
@@ -93,7 +102,7 @@ public static class EarlierVersion
             return text switch { "" => "–", "true" => "Yes", "false" => "No", _ => text };
         return setting switch
         {
-            "AccessPolicyId" => state.Policy(id)?.Name,
+            "AccessPolicyId" or "TemporaryPolicyId" => state.Policy(id)?.Name,
             "CertificateId" => state.Certificate(id)?.Name,
             "SignInServiceId" => state.SignInService(id)?.Name,
             "HostIds" => state.Hosts.Find(h => h.Id == id)?.Name,

@@ -32,7 +32,7 @@ else
                 <tr>
                     <td><a href="/hosts/@row.Host.Id">@row.Host.Name</a><div class="mono secondary">@string.Join(", ", row.Host.Hostnames)</div></td>
                     <td class="mono">@row.Host.Destination@if (row.Host.Routes.Count > 0) { <div class="secondary">+ @row.Host.Routes.Count path route(s)</div> }</td>
-                    <td title="@row.Policy.Summary">@row.Policy.Name</td>
+                    <td title="@row.Policy.Summary">@row.Policy.Name@if (row.Host.HasTemporaryPolicy(Model.Now)) { <div class="secondary">until @TemporaryChange.Show(row.Host.TemporaryPolicyUntil!.Value)</div> }</td>
                     <td>
                         <span class="badge @(row.Host.WafEnabled ? "success" : "")">@(!row.Host.WafEnabled ? "No WAF" : row.Host.FirewallLevel == FirewallLevel.Standard ? "WAF" : row.Host.FirewallLevel.Tries() is null ? "WAF strict" : "WAF, trying strict")</span>
                         @if (row.Host.SignInServiceId is not null) { <span class="badge success">Sign-in</span> }
@@ -40,7 +40,7 @@ else
                         @if (row.Policy.Kind == AccessKind.LanOnly) { <span class="badge success">LAN</span> }
                     </td>
                     <td>@row.Certificate</td>
-                    <td><span class="badge @row.Status.Tone" title="@row.Status.Detail">@row.Status.Label</span>@if (row.Host is { Enabled: true, Maintenance: true }) { <text> </text><span class="badge warning">Maintenance</span> }</td>
+                    <td><span class="badge @row.Status.Tone" title="@row.Status.Detail">@row.Status.Label</span>@if (row.Host.Enabled && row.Host.InMaintenance(Model.Now)) { <text> </text><span class="badge warning">Maintenance</span> }</td>
                     @if (manage) { <td class="row-actions"><a class="btn" href="/hosts/@row.Host.Id/edit" aria-label="Edit @row.Host.Name">Edit</a></td> }
                 </tr>
             }

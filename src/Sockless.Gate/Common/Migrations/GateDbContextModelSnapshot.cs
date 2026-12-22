@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222165244_LastBackup";
+    public override string LastMigrationId => "20261222193202_TemporaryChanges";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -113,6 +113,12 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<string>("TemporaryRanges")
+                    .IsRequired()
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("jsonb")
+                    .HasDefaultValueSql("'[]'::jsonb");
+
                 b.HasKey("Id");
 
                 b.HasIndex("Name")
@@ -127,7 +133,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                         AllowedRanges = new List<string>(),
                         Countries = new List<string>(),
                         Kind = "Public",
-                        Name = "Public"
+                        Name = "Public",
+                        TemporaryRanges = "[]"
                     },
                     new
                     {
@@ -135,7 +142,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                         AllowedRanges = new List<string>(),
                         Countries = new List<string>(),
                         Kind = "LanOnly",
-                        Name = "LAN only"
+                        Name = "LAN only",
+                        TemporaryRanges = "[]"
                     });
             });
 
@@ -677,6 +685,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("Maintenance")
                     .HasColumnType("boolean");
 
+                b.Property<DateTimeOffset?>("MaintenanceUntil")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("Name")
                     .IsRequired()
                     .HasColumnType("text");
@@ -705,6 +716,12 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<bool>("SkipBackendTlsVerify")
                     .HasColumnType("boolean");
 
+                b.Property<Guid?>("TemporaryPolicyId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset?>("TemporaryPolicyUntil")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<bool>("WafEnabled")
                     .HasColumnType("boolean");
 
@@ -715,6 +732,8 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("CertificateId");
 
                 b.HasIndex("SignInServiceId");
+
+                b.HasIndex("TemporaryPolicyId");
 
                 b.ToTable("Hosts");
             });
@@ -995,6 +1014,11 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasOne("Sockless.Gate.Domain.SignInService", null)
                     .WithMany()
                     .HasForeignKey("SignInServiceId")
+                    .OnDelete(DeleteBehavior.Restrict);
+
+                b.HasOne("Sockless.Gate.Domain.AccessPolicy", null)
+                    .WithMany()
+                    .HasForeignKey("TemporaryPolicyId")
                     .OnDelete(DeleteBehavior.Restrict);
             });
 
