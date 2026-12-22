@@ -213,6 +213,8 @@ A host on Standard can also report what Strict would refuse, so that false alarm
 
 - **Nobody waits for it.** Standard answers first. CrowdSec then runs the OWASP rules out of band (`gate-try-strict.yaml`), so they can't refuse or delay the request.
 - **Reports never lead to a ban.** `gate-try.yaml` sends each match as an alert, which has no decision, and cancels the event that scenarios read. Known exploits still count, because Standard refuses those.
+- These listeners leave out `crowdsecurity/appsec-default` and name its blocking rules themselves (`gate-try.yaml`). It also runs experimental rules out of band. One matches every request without a `User-Agent`, and the OWASP rules then never see it, so nothing a script or app sends that way was reported.
+- Attacks in the address still count in the access log, as on every level: four with `../` or `/etc/passwd` in a short time are a ban, and so is a single one for Log4j.
 - A request that Standard refuses is not tried. The first pass marks it with CrowdSec's request score, which the second pass reads.
 - Exceptions apply to both passes, so one can be made and tested before switching.
 - **No reports is not proof.** CrowdSec skips requests when more than 64 wait for one of the four inspectors. It counts them, for all hosts on the level together and since it started. The page shows that number, from CrowdSec's metrics (port 6060, internal network).
