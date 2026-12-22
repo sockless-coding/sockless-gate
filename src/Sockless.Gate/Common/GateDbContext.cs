@@ -23,6 +23,8 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<VisitBucket> Visits => Set<VisitBucket>();
     public DbSet<BlockedRequest> BlockedRequests => Set<BlockedRequest>();
     public DbSet<LogPosition> LogPosition => Set<LogPosition>();
+    public DbSet<TrialMatch> TrialMatches => Set<TrialMatch>();
+    public DbSet<TrialPosition> TrialPosition => Set<TrialPosition>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
@@ -72,6 +74,12 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.HasIndex(v => v.HostId);
         });
         builder.Entity<BlockedRequest>().HasIndex(b => b.At);
+        builder.Entity<TrialMatch>(e =>
+        {
+            e.HasKey(t => new { t.HostId, t.Day, t.Path, t.Rule });
+            e.HasIndex(t => t.Day);
+        });
+        builder.Entity<TrialPosition>().Property(p => p.Id).ValueGeneratedNever();
         builder.Entity<LogPosition>().Property(p => p.Id).ValueGeneratedNever();
         builder.Entity<RoutingSettings>(e =>
         {

@@ -20,7 +20,8 @@ Names that end in `.localhost` always lead to this PC, so you can make up hosts.
 
 1. **A site:** add the host `test.localhost` with the backend `whoami`, and open `https://test.localhost`.
 2. **The firewall:** open `https://test.localhost/.env`. It is refused, and shows up with its rule under **Blocked requests** after about 20 seconds.
-3. **The Strict level and exceptions:** set the host to Strict and open `https://test.localhost/?q=<script>alert(1)</script>`. Then choose **Allow this** at the blocked request.
+3. **Trying Strict:** set the host to "Standard, trying Strict", open the address below and look at **See what Strict would refuse** on the host's page.
+   **The Strict level and exceptions:** set the host to Strict and open `https://test.localhost/?q=<script>alert(1)</script>`. Then choose **Allow this** at the blocked request.
 4. **A geo policy:** allow only Sweden on the host, and pretend to come from the United States:
 
    ```

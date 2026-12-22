@@ -96,6 +96,40 @@ public sealed class BlockedRequest
     public string? Rule { get; set; }
 }
 
+/// <summary>
+/// How many requests a rule of the Strict level would have refused on one path and day, while the host was only trying
+/// it. A request can meet several rules, so there is also a row without a rule that counts each request once.
+/// </summary>
+public sealed class TrialMatch
+{
+    /// <summary>Stands for all paths beyond the first ones of a day, because attackers make them up.</summary>
+    public const string OtherPaths = "";
+
+    /// <summary>Marks the row that counts requests.</summary>
+    public const string AnyRule = "";
+
+    public DateTimeOffset Day { get; init; }
+    public Guid HostId { get; init; }
+
+    /// <summary>Without anything that looks like a secret.</summary>
+    public string Path { get; init; } = "";
+
+    /// <summary>An OWASP rule number.</summary>
+    public string Rule { get; init; } = "";
+    public string Description { get; set; } = "";
+    public long Requests { get; set; }
+}
+
+/// <summary>The last CrowdSec alert that was counted in TrialMatch. There is at most one row.</summary>
+public sealed class TrialPosition
+{
+    public const int OnlyId = 1;
+
+    public int Id { get; init; } = OnlyId;
+    public long AlertId { get; set; }
+    public DateTimeOffset At { get; set; }
+}
+
 /// <summary>How far the access log has been read. There is at most one row.</summary>
 public sealed class LogPosition
 {

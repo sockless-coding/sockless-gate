@@ -20,6 +20,10 @@ public sealed partial class RuleException
 
     public string ShortRule => Rule.Replace(CrowdSecPrefix, "");
 
+    /// <summary>A path covers itself and everything below it, not its neighbours. CrowdSec decides the same way.</summary>
+    public bool Covers(string rule, string path) =>
+        Rule == rule && (PathPrefix == "" || path == PathPrefix || path.StartsWith(PathPrefix + "/", StringComparison.Ordinal));
+
     public object Snapshot() => new { Id, Rule, PathPrefix, Description };
 
     private const string CrowdSecPrefix = "crowdsecurity/";

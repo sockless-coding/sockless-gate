@@ -86,6 +86,18 @@ public sealed class RuleExceptionTests(PostgresFixture postgres) : IAsyncDisposa
     [InlineData("941110\n", false)]
     public void Only_rules_for_one_kind_of_attack_can_be_switched_off(string rule, bool allowed) => Assert.Equal(allowed, RuleException.IsAllowed(rule));
 
+    [Theory]
+    [InlineData("", "/any", true)]
+    [InlineData("/save", "/save", true)]
+    [InlineData("/save", "/save/x", true)]
+    [InlineData("/save", "/saved", false)]
+    public void An_exception_covers_its_path_and_what_is_below(string prefix, string path, bool covered)
+    {
+        var exception = new RuleException { Rule = "941110", PathPrefix = prefix };
+        Assert.Equal(covered, exception.Covers("941110", path));
+        Assert.False(exception.Covers("941100", path));
+    }
+
     [Fact]
     public void Rules_are_read_from_a_blocked_request()
     {

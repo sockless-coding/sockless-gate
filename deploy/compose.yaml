@@ -72,6 +72,9 @@ services:
       - ./crowdsec/appsec-configs/gate-standard.yaml:/etc/crowdsec/appsec-configs/gate-standard.yaml:ro
       - ./crowdsec/appsec-configs/gate-strict.yaml:/etc/crowdsec/appsec-configs/gate-strict.yaml:ro
       - ./crowdsec/appsec-configs/gate-strict-nextcloud.yaml:/etc/crowdsec/appsec-configs/gate-strict-nextcloud.yaml:ro
+      - ./crowdsec/appsec-configs/gate-try.yaml:/etc/crowdsec/appsec-configs/gate-try.yaml:ro
+      - ./crowdsec/appsec-configs/gate-try-strict.yaml:/etc/crowdsec/appsec-configs/gate-try-strict.yaml:ro
+      - ./crowdsec/appsec-configs/gate-try-strict-nextcloud.yaml:/etc/crowdsec/appsec-configs/gate-try-strict-nextcloud.yaml:ro
       - ./crowdsec/parsers/gate-refused.yaml:/etc/crowdsec/parsers/s02-enrich/gate-refused.yaml:ro
       - crowdsec-config:/etc/crowdsec
       - crowdsec-data:/var/lib/crowdsec/data

@@ -38,7 +38,7 @@
         }
         <dt>Access</dt><dd>@policy.Name: @policy.Summary</dd>
         @if (Model.State.SignInService(host.SignInServiceId) is { } signIn) { <dt>Sign-in before the site</dt><dd>@signIn.Name</dd> }
-        <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")</dd>
+        <dt>Firewall</dt><dd>@(host.WafEnabled ? host.FirewallLevel.Label() : "Off")@if (host.WafEnabled && host.FirewallLevel.Tries() is not null && User.Can(Capabilities.ViewVisitedPages)) { <div><a href="/hosts/@host.Id/strict-trial">See what Strict would refuse</a></div> }</dd>
         @if (host.WafEnabled)
         {
             <dt>When CrowdSec is down</dt><dd>@(Model.State.CrowdSecOutage(host) == OutageAction.Block ? "Block visitors" : "Keep serving without inspection")@(host.CrowdSecOutage is null ? " (general setting)" : "")</dd>

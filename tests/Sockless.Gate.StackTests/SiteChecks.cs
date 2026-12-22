@@ -234,6 +234,61 @@ public sealed class FirewallChecks(Stack stack)
     }
 }
 
+public sealed class StrictTrialChecks(Stack stack)
+{
+    private const string Script = "q=%3Cscript%3Ealert(1)%3C/script%3E";
+
+    [Theory]
+    [InlineData("trying.example.com", "StandardTryStrict")]
+    [InlineData("trying-cloud.example.com", "StandardTryStrictNextcloud")]
+    public async Task What_Strict_would_refuse_is_only_reported_until_it_is_turned_on(string name, string level)
+    {
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync(name, new() { ["Input.FirewallLevel"] = level });
+        await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync($"https://{name}/") == 200);
+        Assert.Equal(200, await admin.StatusAsync($"https://{name}/notes?{Script}"));
+        Assert.Equal(200, await admin.StatusAsync($"https://{name}/other?{Script}"));
+        Assert.Equal(403, await admin.StatusAsync($"https://{name}/.env?{Script}"));
+
+        // Visitors can't hide from it.
+        Assert.Equal(200, await admin.StatusAsync($"https://{name}/hidden?{Script}", ("X-Gate-Rules-Off", "941100|,941110|,941160|,941390|")));
+
+        var trial = $"{Stack.GateUrl}{host}/strict-trial";
+        List<string> rows = [];
+        await Stack.EventuallyAsync("the reports are listed", async () =>
+        {
+            rows = (await admin.GateAsync($"{host}/strict-trial")).All("tbody tr").ConvertAll(r => r.TextContent);
+            return ((string[])["/notes", "/other", "/hidden"]).All(path => rows.Exists(r => r.Contains(path)));
+        });
+        Assert.All(rows, row => Assert.Contains("941", row));
+        Assert.DoesNotContain(rows, r => r.Contains("/.env")); // Standard refused that one
+        Assert.DoesNotContain("doesn't say", (await admin.GateAsync($"{host}/strict-trial")).Text); // the counters can be read
+
+        // An exception works for the reports too, and after the switch.
+        await admin.SubmitAsync($"{Stack.GateUrl}{host}/exceptions?trial=%2Fnotes", "Add exception");
+        Assert.DoesNotContain((await admin.GateAsync($"{host}/strict-trial")).All("tbody tr"), r => r.TextContent.Contains("/notes"));
+        Assert.Contains("firewall level is now Strict", (await admin.SubmitAsync(trial, name.Contains("cloud") ? "Switch to Strict for Nextcloud" : "Switch to Strict")).Text);
+        await Stack.EventuallyAsync("Strict refuses", async () => await admin.StatusAsync($"https://{name}/other?{Script}") == 403);
+        Assert.Equal(200, await admin.StatusAsync($"https://{name}/notes?{Script}"));
+    }
+
+    [Fact]
+    public async Task Reports_never_ban()
+    {
+        const string name = "calm.example.com";
+        var admin = await stack.AdminAsync();
+        var host = await admin.AddHostAsync(name, new() { ["Input.FirewallLevel"] = "StandardTryStrict" });
+        await Stack.EventuallyAsync("the site is served", async () => await stack.VisitAsync("american", $"https://{name}/") == 200);
+        string[] attacks = [Script, "q=1%27%20UNION%20SELECT%20password%20FROM%20users--%20", "q=../../../../etc/passwd", "q=;cat%20/etc/passwd"];
+        for (var i = 0; i < 12; i++)
+            Assert.Equal(200, await stack.VisitAsync("american", $"https://{name}/page{i}?{attacks[i % attacks.Length]}"));
+        await Stack.EventuallyAsync("all are reported", async () => (await admin.GateAsync($"{host}/strict-trial")).All("tbody tr").Count == 12);
+        var bans = await stack.ComposeAsync("exec", "-T", "crowdsec", "cscli", "decisions", "list", "-o", "json");
+        var address = (await stack.ComposeAsync("exec", "-T", "american", "hostname", "-i")).Split(' ', '\n').First(a => a.StartsWith("12.0.0."));
+        Assert.DoesNotContain($"\"{address}\"", bans);
+    }
+}
+
 public sealed class BanChecks(Stack stack)
 {
     [Fact]

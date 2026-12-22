@@ -49,6 +49,19 @@
                 <p class="callout warning">It wasn't refused by a rule that can be switched off.</p>
             }
         }
+        else if (Model.TrialPath is { } tried)
+        {
+            <p>Strict would refuse requests to <span class="mono">@tried</span></p>
+            @if (Model.BlockedBy.Count > 0)
+            {
+                <ul>@foreach (var (rule, description) in Model.BlockedBy) { <li><span class="mono">@rule</span> @description</li> }</ul>
+                <p class="callout warning">Only continue if you know these requests were harmless. Attackers cause such reports too.@(tried.Contains('…') ? " Part of the path is hidden because it looks like a key, so the exception below covers everything before it." : "")</p>
+            }
+            else
+            {
+                <p class="callout">Nothing is left to allow here: there are no reports, or exceptions cover them already.</p>
+            }
+        }
         <div class="columns">
             <div class="field">
                 <label asp-for="Input.Rules">Rules to skip</label>

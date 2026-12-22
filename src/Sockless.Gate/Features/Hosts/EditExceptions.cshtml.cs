@@ -28,6 +28,9 @@ public sealed class EditExceptionsModel(GateDbContext db, RoutingChange routing)
 
     /// <summary>The blocked request this is about, if any.</summary>
     [BindProperty(SupportsGet = true, Name = "request")] public long? BlockedId { get; set; }
+
+    /// <summary>Or a path where Strict, which the host is only trying, would refuse requests.</summary>
+    [BindProperty(SupportsGet = true, Name = "trial")] public string? TrialPath { get; set; }
     [BindProperty] public ExceptionInput Input { get; set; } = new();
 
     public ProxyHost Host { get; private set; } = null!;
@@ -40,7 +43,7 @@ public sealed class EditExceptionsModel(GateDbContext db, RoutingChange routing)
             return NotFound();
 
         Input.Rules = string.Join(", ", BlockedBy.Select(b => b.Rule.Split('/')[^1]));
-        Input.PathPrefix = Blocked?.Path.TrimEnd('/');
+        Input.PathPrefix = Blocked?.Path.TrimEnd('/') ?? PathFrom(TrialPath);
         return Page();
     }
 
@@ -100,6 +103,17 @@ public sealed class EditExceptionsModel(GateDbContext db, RoutingChange routing)
         if (BlockedId is { } id)
             Blocked = await db.BlockedRequests.AsNoTracking().FirstOrDefaultAsync(b => b.Id == id && b.HostId == HostId, ct);
         BlockedBy = RuleException.FromText(Blocked?.Rule);
+        if (Blocked is null && TrialPath is { } path)
+        {
+            var tried = await db.TrialMatches.AsNoTracking().Where(t => t.HostId == HostId && t.Path == path && t.Rule != TrialMatch.AnyRule)
+                .OrderByDescending(t => t.Day).ToListAsync(ct);
+            BlockedBy = [.. tried.DistinctBy(t => t.Rule).Where(t => !host.Exceptions.Exists(e => e.Covers(t.Rule, path))).OrderBy(t => t.Rule).Select(t => (t.Rule, t.Description))];
+        }
+
         return true;
     }
+
+    /// <summary>Stops before a part that was replaced because it looked like a key: an exception needs the real path.</summary>
+    private static string? PathFrom(string? path) =>
+        path is null ? null : string.Join('/', path.Split('/').TakeWhile(part => part != "…")).TrimEnd('/');
 }

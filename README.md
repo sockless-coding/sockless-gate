@@ -131,8 +131,14 @@ This gives Gate's container outgoing network access, which it doesn't have other
 | Standard | Known exploits | Everything, to start with |
 | Strict | Also SQL injection, scripting, path traversal and similar attacks | Sites where an occasional refused request is acceptable |
 | Strict for Nextcloud | The same, with the exceptions Nextcloud needs | Nextcloud |
+| Standard, trying Strict | Known exploits, and reports what Strict would refuse | A week or so before switching to Strict |
+| Standard, trying Strict for Nextcloud | The same for Strict for Nextcloud | Nextcloud, before switching |
 
-Strict can refuse normal use, such as saving a page that contains code. Try the site after switching. If something is refused, **Blocked requests** shows the rule behind it. An Admin can then choose **Allow this** to skip those rules, for one path or the whole site. Only do that when you know the request was harmless.
+Strict can refuse normal use, such as saving a page that contains code. To find out first, choose **Standard, trying Strict** and use the site as usual for a week or so. **See what Strict would refuse** on the host's page then lists the paths and rules. Nobody is stopped or banned because of these reports. Attackers cause them too, so look at whether the path is one you use. An Admin can make exceptions there, and **Switch to Strict** turns it on.
+
+Trying Strict takes as much processor time as Strict itself. When CrowdSec is too busy it skips some requests, and the page says how many.
+
+If something is refused, **Blocked requests** shows the rule behind it. An Admin can then choose **Allow this** to skip those rules, for one path or the whole site. Only do that when you know the request was harmless.
 
 Admins can also add rules of their own under **Firewall rules**, for example to refuse an old admin page. CrowdSec checks a rule before using it.
 
@@ -232,6 +238,7 @@ docker compose up -d
 
   Afterwards the admin page is at `https://<GATE_HOSTNAME>:8444`.
 - **The admin page's certificate** is now chosen under **Settings**. It stays with the issuer `le` until you change it. If you edited `traefik/dynamic/gate.yml`, take over the new `tls: {}` there. Then run `docker compose kill -s HUP traefik`.
+- **Trying Strict** needs the new files for Traefik and CrowdSec. Before you choose that level for a host, run `docker compose up -d` and then `docker compose kill -s HUP traefik`. Without them, Traefik doesn't serve the host.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 

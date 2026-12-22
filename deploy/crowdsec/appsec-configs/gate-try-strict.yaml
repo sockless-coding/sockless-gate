@@ -1,0 +1,8 @@
+# Standard blocks (see acquis.yaml), and these rules only report what Strict would refuse.
+name: sockless-gate/try-strict
+default_remediation: ban
+outofband_rules:
+  - sockless-gate/limits
+  - sockless-gate/strict-setup
+  - sockless-gate/no-exceptions
+  - crowdsecurity/crs-4.31

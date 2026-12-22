@@ -33,6 +33,8 @@ public static class TraefikConfigGenerator
         FirewallLevel.Standard => "waf",
         FirewallLevel.Strict => "waf-strict",
         FirewallLevel.StrictNextcloud => "waf-strict-nextcloud",
+        FirewallLevel.StandardTryStrict => "waf-try-strict",
+        FirewallLevel.StandardTryStrictNextcloud => "waf-try-strict-nextcloud",
         _ => throw new ArgumentOutOfRangeException(nameof(level)),
     } + (outage == OutageAction.Serve ? "-serve-on-outage@file" : "@file");
 

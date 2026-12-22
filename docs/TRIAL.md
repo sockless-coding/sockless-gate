@@ -67,7 +67,8 @@ The examples use `example.com` and the server address `192.0.2.10`. Run the comm
 
   Sign in, save something and upload a file. Some sites send you to the address without `:8443`, which is NPM again. Those can only be tried fully after the switch.
 - [ ] Remove the lines from the hosts file.
-- [ ] Nextcloud: use the level **Strict for Nextcloud**, and add the address it sees Traefik come from to `trusted_proxies`. Try a large upload, sharing, a calendar and the phone app.
+- [ ] For sites that should get the Strict level, choose **Standard, trying Strict** now. Nextcloud gets **Standard, trying Strict for Nextcloud**. Nobody is refused because of it.
+- [ ] Nextcloud: add the address it sees Traefik come from to `trusted_proxies`. Try a large upload, sharing, a calendar and the phone app.
 - [ ] If the firewall refuses normal use, choose **Allow this** at the request under **Blocked requests**, or set the host to Standard.
 
 ## 5. Switch
@@ -97,6 +98,7 @@ If only one site has a problem, you don't have to go back for all. Try the Stand
 ## 6. The first weeks
 
 - [ ] Look at **Overview** and **Blocked requests** daily at first. Refused requests from people you know are false alarms.
+- [ ] After a week or so, open **See what Strict would refuse** for each host that tries it. Make exceptions for normal use, then switch.
 - [ ] Run `backup.sh` every night with cron, and copy the files to another machine.
 - [ ] Keep NPM installed but stopped for a month. Its own certificates are not renewed while it is stopped, so going back gets harder after two to three months.
 - [ ] When every site has worked on HTTPS for a while, raise `stsSeconds` in `traefik/dynamic/middlewares.yml` to `31536000`. Browsers then refuse plain HTTP for a year, so do this last.
