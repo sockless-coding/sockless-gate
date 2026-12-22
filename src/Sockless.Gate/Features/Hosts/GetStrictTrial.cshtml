@@ -1,0 +1,64 @@
+@page "/hosts/{id:guid}/strict-trial"
+@model GetStrictTrialModel
+@using Sockless.Gate.Features.Hosts
+@{
+    ViewData["Title"] = "Trying Strict"; ViewData["Section"] = "Hosts";
+    var exceptions = User.Can(Capabilities.ManageFirewallRules);
+}
+<p class="breadcrumbs"><a href="/hosts">Hosts</a> / <a href="/hosts/@Model.Id">@Model.Host.Name</a> / Trying Strict</p>
+<div class="page-header"><div><h1>Trying Strict</h1><p>What Strict would have refused on @Model.Host.Name in the last 14 days. Nobody was stopped. Requests that Standard refused are not included.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Tried is null)
+{
+    <p class="callout">This host isn't trying Strict now, so nothing is added here. Choose "Standard, trying Strict" as the firewall level to do so.</p>
+}
+else if (Model.Counts is not { } counts)
+{
+    <p class="callout warning">CrowdSec doesn't say how many requests it has looked at, so this list may be incomplete.</p>
+}
+else if (counts.Skipped > 0)
+{
+    <p class="callout warning">CrowdSec was too busy to try Strict on @counts.Skipped of @counts.Requests requests since it last started, counted for all hosts that try this level. The list may be incomplete.</p>
+}
+else if (counts.Requests == 0)
+{
+    <p class="callout">CrowdSec has not seen a request for a host that tries this level since it last started. Use the site for a while first.</p>
+}
+@if (Model.Reports.Count == 0)
+{
+    <div class="card empty">
+        <svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>
+        <p>Nothing to report</p><p>Use everything the site offers, such as saving, uploading and its apps, for a week or so before you switch.</p>
+    </div>
+}
+else
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Path</th><th class="number">Requests</th><th>Rules</th>@if (exceptions) { <th class="row-actions">Actions</th> }</tr></thead>
+            <tbody>
+            @foreach (var report in Model.Reports)
+            {
+                <tr>
+                    <td>@if (report.Path == TrialMatch.OtherPaths) { <text>Other paths</text> } else { <span class="mono">@report.Path</span> }</td>
+                    <td class="number mono">@report.Requests</td>
+                    <td>@foreach (var (rule, description) in report.Rules) { <div class="small"><span class="mono">@rule</span> @description</div> }</td>
+                    @if (exceptions)
+                    {
+                        <td class="row-actions">@if (report.Path != TrialMatch.OtherPaths) { <a class="btn" href="/hosts/@Model.Id/exceptions?trial=@Uri.EscapeDataString(report.Path)" aria-label="Allow this on @report.Path">Allow this…</a> }</td>
+                    }
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+    <p class="secondary small">
+        @if (Model.HasMore) { <text>Only the @GetStrictTrialModel.MaxPaths paths with the most requests are shown. </text> }
+        Attackers cause reports too. Those are what Strict is for, so only make exceptions for normal use. Parts of a path that look like a key are shown as "…".
+        @if (!exceptions) { <text>An Admin can make exceptions.</text> }
+    </p>
+}
+<form method="post" class="actions">
+    @if (Model.Tried is { } tried) { <button class="btn primary" type="submit">Switch to @tried.Label()</button> }
+    <a class="btn" href="/hosts/@Model.Id">Back to host</a>
+</form>

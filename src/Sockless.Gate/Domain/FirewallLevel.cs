@@ -11,6 +11,12 @@ public enum FirewallLevel
 
     /// <summary>Strict, with the OWASP project's exceptions for Nextcloud.</summary>
     StrictNextcloud,
+
+    /// <summary>Standard, and CrowdSec reports what Strict would refuse.</summary>
+    StandardTryStrict,
+
+    /// <summary>Standard, and CrowdSec reports what Strict for Nextcloud would refuse.</summary>
+    StandardTryStrictNextcloud,
 }
 
 public static class FirewallLevels
@@ -19,6 +25,16 @@ public static class FirewallLevels
     {
         FirewallLevel.Standard => "Standard",
         FirewallLevel.Strict => "Strict",
-        _ => "Strict for Nextcloud",
+        FirewallLevel.StrictNextcloud => "Strict for Nextcloud",
+        FirewallLevel.StandardTryStrict => "Standard, trying Strict",
+        _ => "Standard, trying Strict for Nextcloud",
+    };
+
+    /// <summary>The level that is being tried, or null when this one tries nothing.</summary>
+    public static FirewallLevel? Tries(this FirewallLevel level) => level switch
+    {
+        FirewallLevel.StandardTryStrict => FirewallLevel.Strict,
+        FirewallLevel.StandardTryStrictNextcloud => FirewallLevel.StrictNextcloud,
+        _ => null,
     };
 }

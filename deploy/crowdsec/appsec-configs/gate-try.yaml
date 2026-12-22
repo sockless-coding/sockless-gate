@@ -1,0 +1,24 @@
+# For the listeners that try Strict. CrowdSec runs the out-of-band rules after the visitor has an answer.
+name: sockless-gate/try
+default_remediation: ban
+inband:
+  on_match:
+    # Remembered for the check below. Nothing else uses this score.
+    - apply:
+        - SetRequestScore(1, "refused")
+outofband:
+  pre_eval:
+    # Standard already refused it, so it says nothing about what Strict adds.
+    - filter: RequestScoreFor("refused") > 0
+      apply:
+        - SkipProcessing("already refused")
+    # The same exceptions as in gate-exceptions.yaml, which only covers the rules that block.
+    - filter: req.Header.Get("X-Gate-Rules-Off") != ""
+      apply:
+        - |
+          map(filter(split(req.Header.Get("X-Gate-Rules-Off"), ","), {let path = split(#, "|")[1]; path == "" or req.URL.Path == path or req.URL.Path startsWith path + "/"}), {let rule = split(#, "|")[0]; rule matches "^[0-9]+$" ? RemoveOutBandRuleByID(int(rule)) : RemoveOutBandRuleByName(rule)})
+  on_match:
+    # An alert is what Sockless Gate reads. Without the event, no scenario can turn these matches into a ban.
+    - apply:
+        - SendAlert()
+        - CancelEvent()

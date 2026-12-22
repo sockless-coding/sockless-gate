@@ -5,6 +5,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
+using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Integrations.CrowdSec;
 
@@ -14,6 +15,12 @@ public sealed record Ban(string Scope, string Value, string Reason, string Count
 
 /// <summary>A request the firewall refused, as CrowdSec recorded it. Never contains the query string or matched content.</summary>
 public sealed record FirewallMatch(DateTimeOffset At, string ClientIp, string Hostname, string Method, string Path, string Rule);
+
+/// <summary>A request that the Strict level would have refused, had it been on. Says nothing about who sent it.</summary>
+public sealed record TriedRequest(long AlertId, DateTimeOffset At, string Hostname, string Path, List<(string Rule, string Description)> Rules);
+
+/// <summary>Counted since CrowdSec started, for all hosts that try the same level.</summary>
+public sealed record TrialCounts(long Requests, long Skipped);
 
 /// <summary>
 /// Talks to CrowdSec's local API with Gate's own login. Failures return null or false: pages say so, and nothing
@@ -83,13 +90,63 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
     public async Task<List<FirewallMatch>?> GetFirewallMatchesAsync(TimeSpan since, CancellationToken ct)
     {
         var alerts = await GetAlertsAsync($"kind=waf&since={(int)Math.Ceiling(since.TotalSeconds)}s&include_capi=false&limit=1000", ct);
-        return alerts is null ? null : [.. alerts.Where(a => a.Kind == "waf").Select(ToMatch).OfType<FirewallMatch>()];
+        return alerts is null ? null : [.. alerts.Where(a => a.Kind == "waf" && !OnlyReports(a)).Select(ToMatch).OfType<FirewallMatch>()];
+    }
+
+    /// <summary>What Strict would have refused on hosts that try it, oldest first. At most 1,000, the newest.</summary>
+    public async Task<List<TriedRequest>?> GetTriedRequestsAsync(TimeSpan since, CancellationToken ct)
+    {
+        var alerts = await GetAlertsAsync($"kind=waf&since={(int)Math.Ceiling(since.TotalSeconds)}s&include_capi=false&limit=1000", ct);
+        return alerts is null ? null : [.. alerts.Where(a => a.Kind == "waf" && OnlyReports(a)).Select(ToTriedRequest).OrderBy(t => t.AlertId)];
+    }
+
+    /// <summary>Null when CrowdSec doesn't say.</summary>
+    public async Task<TrialCounts?> GetTrialCountsAsync(FirewallLevel tried, CancellationToken ct)
+    {
+        // The names of the listeners in deploy/crowdsec/acquis.yaml.
+        var engine = $"appsec_engine=\"{(tried == FirewallLevel.StrictNextcloud ? "try-strict-nextcloud" : "try-strict")}\"";
+        try
+        {
+            var lines = (await http.GetStringAsync(options.Value.CrowdSecMetricsUrl, ct)).Split('\n');
+            long Sum(string name) => (long)lines.Where(l => l.StartsWith(name + "{", StringComparison.Ordinal) && l.Contains(engine, StringComparison.Ordinal))
+                .Sum(l => double.TryParse(l[(l.LastIndexOf(' ') + 1)..], CultureInfo.InvariantCulture, out var value) ? value : 0);
+            return new(Sum("cs_appsec_reqs_total"), Sum("cs_appsec_outofband_dropped_total"));
+        }
+        catch (Exception e) when (e is HttpRequestException || (e is OperationCanceledException && !ct.IsCancellationRequested))
+        {
+            logger.LogWarning("CrowdSec's counters could not be read: {Message}", e.Message);
+            return null;
+        }
+    }
+
+    /// <summary>CrowdSec has no field for it, only this text, which it writes itself.</summary>
+    private static bool OnlyReports(Alert alert) => alert.Message?.StartsWith("WAF out-of-band match", StringComparison.Ordinal) == true;
+
+    private static TriedRequest ToTriedRequest(Alert alert)
+    {
+        var events = EventsOf(alert);
+        var first = events.FirstOrDefault() ?? [];
+        var rules = events.Select(e => (Rule: e.GetValueOrDefault("rule_name", "").Replace("native_rule:", ""), Description: e.GetValueOrDefault("message", "")))
+            .Where(r => RuleException.IsAllowed(r.Rule) && char.IsAsciiDigit(r.Rule[0])).DistinctBy(r => r.Rule).ToList();
+        return new(alert.Id, alert.StartAt, HostOf(first), PathOf(first), rules);
+    }
+
+    private static List<Dictionary<string, string>> EventsOf(Alert alert) => [.. (alert.Events ?? []).Select(e => (e.Meta ?? []).Where(m => m.Key is not null)
+        .GroupBy(m => m.Key!).ToDictionary(g => g.Key, g => g.First().Value ?? ""))];
+
+    /// <summary>The name includes the port when it isn't 443.</summary>
+    private static string HostOf(Dictionary<string, string> match) => match.GetValueOrDefault("target_fqdn", "").Split(':')[0];
+
+    private static string PathOf(Dictionary<string, string> match)
+    {
+        var uri = match.GetValueOrDefault("uri", "");
+        var end = uri.AsSpan().IndexOfAny('?', '#');
+        return end < 0 ? uri : uri[..end];
     }
 
     private static FirewallMatch? ToMatch(Alert alert)
     {
-        var events = (alert.Events ?? []).Select(e => (e.Meta ?? []).Where(m => m.Key is not null)
-            .GroupBy(m => m.Key!).ToDictionary(g => g.Key, g => g.First().Value ?? "")).ToList();
+        var events = EventsOf(alert);
         var first = events.FirstOrDefault();
         if (first is null || alert.Source?.Ip is not { } ip)
             return null;
@@ -98,10 +155,7 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
         var rules = events.Where(e => !BookkeepingRule().IsMatch(e.GetValueOrDefault("rule_name", "")))
             .Select(e => Describe(e.GetValueOrDefault("rule_name", ""), e.GetValueOrDefault("message", ""), e.GetValueOrDefault("matched_zones", "")))
             .Where(rule => rule != "").Distinct().Take(MaxRules).ToList();
-        var uri = first.GetValueOrDefault("uri", "");
-        var end = uri.AsSpan().IndexOfAny('?', '#');
-        var host = first.GetValueOrDefault("target_fqdn", "").Split(':')[0]; // includes the port when it isn't 443
-        return new(alert.StartAt, ip, host, FirstOf(alert.Meta, "method"), end < 0 ? uri : uri[..end],
+        return new(alert.StartAt, ip, HostOf(first), FirstOf(alert.Meta, "method"), PathOf(first),
             rules.Count > 0 ? string.Join("; ", rules) : (alert.Scenario ?? "").Trim(' ', ','));
     }
 
@@ -185,7 +239,7 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
     internal static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web) { PropertyNamingPolicy = JsonNamingPolicy.SnakeCaseLower };
 
     private sealed record Alert(
-        string? Kind, string? Scenario, DateTimeOffset CreatedAt, DateTimeOffset StartAt, AlertSource? Source, List<Decision>? Decisions, List<AlertEvent>? Events, List<Meta>? Meta);
+        long Id, string? Kind, string? Scenario, string? Message, DateTimeOffset CreatedAt, DateTimeOffset StartAt, AlertSource? Source, List<Decision>? Decisions, List<AlertEvent>? Events, List<Meta>? Meta);
     private sealed record AlertSource(string? Ip, string? Cn);
     private sealed record Decision(string? Type, string? Scope, string? Value, string? Scenario, string? Duration);
     private sealed record AlertEvent(List<Meta>? Meta);

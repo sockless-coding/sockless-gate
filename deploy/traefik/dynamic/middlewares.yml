@@ -16,6 +16,14 @@ http:
       chain: { middlewares: [clear-rules-off, waf-strict-nextcloud-with-exceptions] }
     waf-strict-nextcloud-serve-on-outage:
       chain: { middlewares: [clear-rules-off, waf-strict-nextcloud-serve-on-outage-with-exceptions] }
+    waf-try-strict:
+      chain: { middlewares: [clear-rules-off, waf-try-strict-with-exceptions] }
+    waf-try-strict-serve-on-outage:
+      chain: { middlewares: [clear-rules-off, waf-try-strict-serve-on-outage-with-exceptions] }
+    waf-try-strict-nextcloud:
+      chain: { middlewares: [clear-rules-off, waf-try-strict-nextcloud-with-exceptions] }
+    waf-try-strict-nextcloud-serve-on-outage:
+      chain: { middlewares: [clear-rules-off, waf-try-strict-nextcloud-serve-on-outage-with-exceptions] }
 
     clear-rules-off:
       headers: { customRequestHeaders: { X-Gate-Rules-Off: "" } }
@@ -72,6 +80,32 @@ http:
       plugin:
         bouncer:
           <<: *nextcloud
+          crowdsecAppsecUnreachableBlock: false
+
+    # Standard blocks, and CrowdSec reports what Strict would refuse. The size limit of Strict applies, because CrowdSec
+    # keeps up to 256 requests in memory until it gets to them.
+    waf-try-strict-with-exceptions:
+      plugin:
+        bouncer: &try-strict
+          <<: *strict
+          crowdsecAppsecHost: crowdsec:7425
+
+    waf-try-strict-serve-on-outage-with-exceptions:
+      plugin:
+        bouncer:
+          <<: *try-strict
+          crowdsecAppsecUnreachableBlock: false
+
+    waf-try-strict-nextcloud-with-exceptions:
+      plugin:
+        bouncer: &try-nextcloud
+          <<: *strict
+          crowdsecAppsecHost: crowdsec:7426
+
+    waf-try-strict-nextcloud-serve-on-outage-with-exceptions:
+      plugin:
+        bouncer:
+          <<: *try-nextcloud
           crowdsecAppsecUnreachableBlock: false
 
     # Looks up the country and never blocks. The geo policies made in Sockless Gate run after this one and block.

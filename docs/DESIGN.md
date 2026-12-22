@@ -141,6 +141,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 | See hosts, status and statistics | yes | yes | yes |
 | See client IPs in blocked requests | no | yes | yes |
 | See visited pages | no | yes | yes |
+| See what Strict would refuse | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
 | Assign existing policies to hosts | no | yes | yes |
 | Create or change policies, sign-in services and WAF settings | no | no | yes |
@@ -195,6 +196,8 @@ Each host with the WAF on has a level. Operators choose it per host; Standard is
 | Standard | Known exploits and a few generic rules. Does not stop generic SQL injection, scripting or path traversal | 7422 |
 | Strict | Adds the OWASP Core Rule Set 4.31, blocking | 7423 |
 | Strict for Nextcloud | Strict, with the OWASP project's exceptions for Nextcloud | 7424 |
+| Standard, trying Strict | Standard, and reports what Strict would refuse. See "Trying Strict" | 7425 |
+| Standard, trying Strict for Nextcloud | The same for Strict for Nextcloud | 7426 |
 
 - Every level is its own listener in `crowdsec/acquis.yaml` and its own middleware, times two for the outage choice. The app only picks a middleware name.
 - Exception packages load into the OWASP rules for every listener. `gate-no-exceptions.yaml` switches them off for plain Strict. Adding one for another app means: install it, add it there, and add a level.
@@ -203,6 +206,26 @@ Each host with the WAF on has a level. Operators choose it per host; Standard is
 - On a Strict host, exploit probes are reported as OWASP matches, so two of them don't ban the visitor as they do on Standard. They are refused all the same.
 - Inspecting JSON on Strict takes about 3.5 seconds per MB (file uploads are fast). Bodies are therefore inspected up to 1 MB; a larger JSON body passes without its content being checked. Each listener inspects four requests at once, so a slow one doesn't hold up the rest.
 - Requests with more than 10,000 values are refused on every level. CrowdSec's default is 1,000.
+
+### Trying Strict
+
+A host on Standard can also report what Strict would refuse, so that false alarms show up before they stop anyone. There are two variants, `Standard, trying Strict` and `Standard, trying Strict for Nextcloud`. They are levels like the others: a listener (ports 7425 and 7426), middlewares and an entry in `FirewallLevel`.
+
+- **Nobody waits for it.** Standard answers first. CrowdSec then runs the OWASP rules out of band (`gate-try-strict.yaml`), so they can't refuse or delay the request.
+- **Reports never lead to a ban.** `gate-try.yaml` sends each match as an alert, which has no decision, and cancels the event that scenarios read. Known exploits still count, because Standard refuses those.
+- A request that Standard refuses is not tried. The first pass marks it with CrowdSec's request score, which the second pass reads.
+- Exceptions apply to both passes, so one can be made and tested before switching.
+- **No reports is not proof.** CrowdSec skips requests when more than 64 wait for one of the four inspectors. It counts them, for all hosts on the level together and since it started. The page shows that number, from CrowdSec's metrics (port 6060, internal network).
+- It takes as much processor time as Strict. Bodies are inspected up to 1 MB, by Standard's rules too, because up to 256 requests wait in memory.
+
+A worker (`Features/Statistics/CollectStrictTrial`) reads the alerts every 10 seconds and adds them up per host, day, path and rule. CrowdSec itself keeps 5,000 alerts at most.
+
+- Only the path and the rules are stored: no address, query string or matched content. Parts of a path that look like a key are replaced, as for visited pages, and only Operators and Admins see it.
+- Paths are made up by attackers too. After 200 per host and day, the rest are counted together.
+- At most 1,000 alerts are read each time, so an attack can make the totals too low.
+- Kept for 14 days. If collecting fails, nothing else is affected.
+
+The page `/hosts/{id}/strict-trial` lists the paths, leads Admins to the exception form with the rules filled in, and has a button that switches the host to Strict. What an exception covers disappears from the list.
 
 Coraza inside Traefik was tested as an alternative and rejected: the plugin returned errors for uploads of 10 KB and more, used 1.1 GB when idle and ran out of 4 GB under load from 20 clients.
 
@@ -416,6 +439,8 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **VisitBucket**: size, start, host, page or referring site, views
 - **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
+- **TrialMatch**: day, host, path, firewall rule, requests
+- **TrialPosition**: last CrowdSec alert read
 - **Alert**: what it is about, title, message, since when, when it was sent
 - **AlertSettings**: webhook (encrypted), mail server and login, which kinds
 - **AuditEntry**: who changed what, when, before and after

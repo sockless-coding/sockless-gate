@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261220185415_Alerts";
+    public override string LastMigrationId => "20261222163612_StrictTrial";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -836,6 +836,50 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("HostId");
 
                 b.ToTable("Traffic");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.TrialMatch", b =>
+            {
+                b.Property<Guid>("HostId")
+                    .HasColumnType("uuid");
+
+                b.Property<DateTimeOffset>("Day")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<string>("Path")
+                    .HasColumnType("text");
+
+                b.Property<string>("Rule")
+                    .HasColumnType("text");
+
+                b.Property<string>("Description")
+                    .IsRequired()
+                    .HasColumnType("text");
+
+                b.Property<long>("Requests")
+                    .HasColumnType("bigint");
+
+                b.HasKey("HostId", "Day", "Path", "Rule");
+
+                b.HasIndex("Day");
+
+                b.ToTable("TrialMatches");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.TrialPosition", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<long>("AlertId")
+                    .HasColumnType("bigint");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.HasKey("Id");
+
+                b.ToTable("TrialPosition");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.VisitBucket", b =>

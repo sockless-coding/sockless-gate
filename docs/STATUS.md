@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-20. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-22. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -15,6 +15,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Most visited pages and where visitors came from, on the overview and per host. An existing installation needs two more lines in `traefik.yml` for it (see Update in the README)
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Hosts that redirect to another address, also imported from Nginx Proxy Manager
+- Trying Strict: a host on Standard can report what Strict would refuse, per path and rule, without stopping or banning anyone. An existing installation needs the new files in `deploy/` first (see Update in the README)
 - Limits per visitor, for a host or one path such as a sign-in page
 - A maintenance page for visitors from outside, while the LAN still reaches the site. It comes from a new container, `pages`
 - Sign-in before a site, through a service such as Authelia or Authentik
@@ -39,7 +40,7 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 
 1. Let's Encrypt through Loopia (`le`), and the HTTP challenge for domains at Network Solutions (`le-http`). The other DNS providers were only checked up to the point where Traefik contacts them
 2. Whether visitors' real addresses reach Traefik. If the overview shows "Local network" for a visit from outside, geo rules and bans don't work
-3. The real apps behind the firewall, especially Nextcloud on Strict for Nextcloud
+3. The real apps behind the firewall, especially Nextcloud on Strict for Nextcloud. Trying Strict first shows the false alarms
 4. `backup.sh` and `restore.sh` on Linux, and restoring a backup into a newer version of Gate
 5. An authenticator app on a real phone
 6. The import with the real Nginx Proxy Manager. It was tested with a fresh 2.17.1 on SQLite and made-up hosts, not with MySQL or an older version

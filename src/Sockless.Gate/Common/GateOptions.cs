@@ -33,6 +33,9 @@ public sealed class GateOptions
     public string TraefikTlsEndpoint { get; set; } = "traefik:443";
 
     public string CrowdSecApiUrl { get; set; } = "http://crowdsec:8080";
+
+    /// <summary>CrowdSec's counters, which tell how many requests it could not try Strict on.</summary>
+    public string CrowdSecMetricsUrl { get; set; } = "http://crowdsec:6060/metrics";
     public string CrowdSecLogin { get; set; } = "gate";
 
     /// <summary>Password of Gate's CrowdSec login. Without it, bans and firewall rules are not shown.</summary>

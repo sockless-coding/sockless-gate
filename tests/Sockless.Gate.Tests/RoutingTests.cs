@@ -212,6 +212,8 @@ public class RoutingTests
     [InlineData(FirewallLevel.Strict, OutageAction.Block, null, "waf-strict@file")]
     [InlineData(FirewallLevel.Strict, OutageAction.Serve, null, "waf-strict-serve-on-outage@file")]
     [InlineData(FirewallLevel.StrictNextcloud, OutageAction.Block, null, "waf-strict-nextcloud@file")]
+    [InlineData(FirewallLevel.StandardTryStrict, OutageAction.Block, null, "waf-try-strict@file")]
+    [InlineData(FirewallLevel.StandardTryStrictNextcloud, OutageAction.Serve, null, "waf-try-strict-nextcloud-serve-on-outage@file")]
     [InlineData(FirewallLevel.StrictNextcloud, OutageAction.Block, OutageAction.Serve, "waf-strict-nextcloud-serve-on-outage@file")]
     public void Firewall_level_and_outage_choice_pick_the_middleware(FirewallLevel level, OutageAction general, OutageAction? own, string expected)
     {

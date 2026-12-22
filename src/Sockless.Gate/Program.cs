@@ -131,6 +131,7 @@ services.AddSingleton<SeenCertificates>();
 services.AddScoped<FindProblems>();
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
 services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
+services.AddSingleton<CollectStrictTrial>().AddHostedService(provider => provider.GetRequiredService<CollectStrictTrial>());
 services.AddSingleton<CertificateVault>();
 services.AddHostedService<PublishCertificates>();
 services.AddSingleton<SecretVault>();

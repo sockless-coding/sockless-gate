@@ -246,6 +246,7 @@ public sealed class CollectStatistics(
                 await KeepMostViewedAsync(db, size, now - length, ct);
         }
 
+        await db.TrialMatches.Where(t => t.Day < now - CollectStrictTrial.Retention || !db.Hosts.Any(h => h.Id == t.HostId)).ExecuteDeleteAsync(ct);
         await db.Visits.Where(v => !db.Hosts.Any(h => h.Id == v.HostId)).ExecuteDeleteAsync(ct);
         await db.Traffic.Where(t => !db.Hosts.Any(h => h.Id == t.HostId)).ExecuteDeleteAsync(ct);
         await db.BlockedRequests.Where(b => b.At < now - BlockedRetention || !db.Hosts.Any(h => h.Id == b.HostId)).ExecuteDeleteAsync(ct);

@@ -46,6 +46,13 @@ public sealed class FakeCrowdSec : IAsyncDisposable
             Added = await new StreamReader(request.Body).ReadToEndAsync();
             return Answer(request, """["5"]""");
         });
+        _app.MapGet("/metrics", () => """
+            # TYPE cs_appsec_reqs_total counter
+            cs_appsec_reqs_total{appsec_engine="try-strict",source="10.0.0.2"} 7
+            cs_appsec_reqs_total{appsec_engine="try-strict-nextcloud",source="10.0.0.2"} 30
+            cs_appsec_reqs_total{appsec_engine="try-strict-nextcloud",source="10.0.0.3"} 10
+            cs_appsec_outofband_dropped_total{appsec_engine="try-strict-nextcloud",source="10.0.0.2"} 3
+            """);
         _app.MapDelete("/v1/decisions", (HttpRequest request) => Answer(request, """{"nbDeleted":"1"}"""));
     }
 
@@ -74,6 +81,17 @@ public sealed class FakeCrowdSec : IAsyncDisposable
           {"meta":[{"key":"rule_name","value":"native_rule:901340"},{"key":"message","value":"Enabling body inspection"},{"key":"uri","value":"/save?token=s3cret"},{"key":"matched_zones","value":"REQBODY_PROCESSOR"},{"key":"data"},{"key":"target_fqdn","value":"wiki.example.com:8443"}]},
           {"meta":[{"key":"rule_name","value":"native_rule:941110"},{"key":"message","value":"XSS Filter - Category 1: Script Tag Vector"},{"key":"uri","value":"/save?token=s3cret"},{"key":"matched_zones","value":"ARGS.text"},{"key":"data","value":"Matched Data: <script> my secret note"},{"key":"target_fqdn","value":"wiki.example.com:8443"}]},
           {"meta":[{"key":"rule_name","value":"native_rule:949110"},{"key":"message","value":"Inbound Anomaly Score Exceeded"},{"key":"uri","value":"/save?token=s3cret"},{"key":"matched_zones","value":"TX.blocking_inbound_anomaly_score"},{"key":"target_fqdn","value":"wiki.example.com:8443"}]}]}
+        """;
+
+    /// <summary>A request Standard let through and Strict would have refused.</summary>
+    public static string Tried(int id, DateTimeOffset at, string ip, string uri, string host = "wiki.example.com") => $$"""
+        {"id":{{id}},"kind":"waf","created_at":"{{at:O}}","start_at":"{{at.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}}","scenario":"anomaly score out-of-band: xss: 20, anomaly: 20, ",
+         "message":"WAF out-of-band match: anomaly score out-of-band: xss: 20, anomaly: 20,  from {{ip}} (10.0.0.2)","decisions":null,
+         "source":{"ip":"{{ip}}","scope":"Ip","value":"{{ip}}"},"meta":[{"key":"method","value":"[\"POST\"]"}],"events":[
+          {"meta":[{"key":"rule_name","value":"native_rule:901340"},{"key":"message","value":"Enabling body inspection"},{"key":"uri","value":"{{uri}}"},{"key":"matched_zones","value":"REQBODY_PROCESSOR"},{"key":"target_fqdn","value":"{{host}}"}]},
+          {"meta":[{"key":"rule_name","value":"native_rule:941100"},{"key":"message","value":"XSS Attack Detected via libinjection"},{"key":"uri","value":"{{uri}}"},{"key":"matched_zones","value":"ARGS.text"},{"key":"target_fqdn","value":"{{host}}"}]},
+          {"meta":[{"key":"rule_name","value":"native_rule:941110"},{"key":"message","value":"XSS Filter - Category 1: Script Tag Vector"},{"key":"uri","value":"{{uri}}"},{"key":"matched_zones","value":"ARGS.text"},{"key":"data","value":"Matched Data: <script> my secret note"},{"key":"target_fqdn","value":"{{host}}"}]},
+          {"meta":[{"key":"rule_name","value":"native_rule:949110"},{"key":"message","value":"Inbound Anomaly Score Exceeded"},{"key":"uri","value":"{{uri}}"},{"key":"matched_zones","value":"TX.blocking_inbound_anomaly_score"},{"key":"target_fqdn","value":"{{host}}"}]}]}
         """;
 
     public static string Ban(string scope, string value, string scenario, string duration, string country = "SE") => $$"""
