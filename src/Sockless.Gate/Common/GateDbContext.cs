@@ -27,6 +27,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<TrialPosition> TrialPosition => Set<TrialPosition>();
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
+    public DbSet<LastBackup> LastBackup => Set<LastBackup>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -120,9 +121,11 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
         builder.Entity<AlertSettings>(e =>
         {
             e.Property(s => s.Id).ValueGeneratedNever();
+            e.Property(s => s.BackupDays).HasDefaultValue(Domain.AlertSettings.DefaultBackupDays);
             e.Property(s => s.WebhookFormat).HasConversion<string>();
             e.Property(s => s.MailSecurity).HasConversion<string>();
         });
+        builder.Entity<LastBackup>().Property(b => b.Id).ValueGeneratedNever();
         builder.Entity<PortConnection>().Property(c => c.Id).ValueGeneratedNever();
         builder.Entity<FirewallRule>(e =>
         {

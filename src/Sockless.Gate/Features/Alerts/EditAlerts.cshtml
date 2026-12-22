@@ -43,6 +43,12 @@ else
                 <div class="check"><input type="checkbox" id="kind-@kind" name="Input.Kinds" value="@kind" checked="@Model.Input.Kinds.Contains(kind)"><label for="kind-@kind">@kind.Label()</label></div>
             }
         </fieldset>
+        <div class="field">
+            <label asp-for="Input.BackupDays">Days without a backup</label>
+            <input asp-for="Input.BackupDays" type="number" min="1" max="90">
+            <p class="hint">@(Model.LastBackup is { } backup ? $"Last backup: {backup.At.UtcDateTime:yyyy-MM-dd HH:mm} UTC, {Math.Max(1, backup.Bytes / 1024):N0} KB." : "No backup by backup.sh is known yet.") More days than this give an alert. It doesn't tell whether the file is still there.</p>
+            <field-error for="Input.BackupDays" />
+        </div>
         <p class="secondary small">Messages name your sites, but never contain visitors' addresses. When Sockless Gate itself is down, nobody tells you. Use an outside check for that.</p>
     </section>
     <section class="card">

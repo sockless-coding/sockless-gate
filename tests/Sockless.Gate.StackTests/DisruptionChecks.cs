@@ -104,6 +104,7 @@ public sealed class DisruptionChecks(Stack stack)
         await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://kept.example.com/") == 200);
 
         var file = (await stack.ScriptAsync("backup.sh")).Split(' ', '\n').First(word => word.EndsWith(".tar.gz", StringComparison.Ordinal));
+        Assert.Contains("Last backup:", (await admin.GateAsync("/alerts")).Text);
         await admin.SubmitAsync($"{Stack.GateUrl}{host}/delete", "Delete kept");
         await admin.AddHostAsync("later.example.com");
         await Stack.EventuallyAsync("the new site replaced the old one", async () =>
@@ -115,6 +116,10 @@ public sealed class DisruptionChecks(Stack stack)
 
         // The extra compose file is still in use, and the old password works.
         Assert.Contains("Example login", (await stack.Browser().GateAsync("/sign-in")).Text);
-        Assert.Contains("kept.example.com", (await (await stack.AdminAsync()).GateAsync("/hosts")).Text);
+        admin = await stack.AdminAsync();
+        Assert.Contains("kept.example.com", (await admin.GateAsync("/hosts")).Text);
+
+        // The database in the backup is from before the script recorded it. Without this, a restore would cause an alert.
+        Assert.Contains("Last backup:", (await admin.GateAsync("/alerts")).Text);
     }
 }

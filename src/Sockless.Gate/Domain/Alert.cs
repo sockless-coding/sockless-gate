@@ -1,7 +1,7 @@
 namespace Sockless.Gate.Domain;
 
 /// <summary>What alerts can be turned on and off by. Stored as a number, so values must not be renumbered.</summary>
-public enum AlertKind { Certificates = 0, Services = 1, Errors = 2, Blocked = 3, Statistics = 4 }
+public enum AlertKind { Certificates = 0, Services = 1, Errors = 2, Blocked = 3, Statistics = 4, Backups = 5 }
 
 public static class AlertKinds
 {
@@ -11,7 +11,8 @@ public static class AlertKinds
         AlertKind.Services => "Traefik, CrowdSec and routes that don't work",
         AlertKind.Errors => "Sites that answer many requests with an error",
         AlertKind.Blocked => "Many more blocked requests than usual",
-        _ => "Statistics that stop",
+        AlertKind.Statistics => "Statistics that stop",
+        _ => "Backups that stop",
     };
 }
 
@@ -70,11 +71,25 @@ public sealed class AlertSettings
     public string MailTo { get; set; } = "";
     public List<AlertKind> Muted { get; set; } = [];
 
+    /// <summary>How old the last backup may get, in days.</summary>
+    public int BackupDays { get; set; } = DefaultBackupDays;
+    public const int DefaultBackupDays = 2;
+
     public bool HasReceiver => WebhookFormat != WebhookFormat.Off || MailServer != "";
 
     public object Snapshot() => new
     {
         WebhookFormat = WebhookFormat.ToString(), WebhookHost, MailServer, MailPort, MailSecurity = MailSecurity.ToString(), MailUser, MailFrom, MailTo,
-        Muted = Muted.Select(k => k.ToString()).ToArray(),
+        Muted = Muted.Select(k => k.ToString()).ToArray(), BackupDays,
     };
+}
+
+/// <summary>Written by deploy/backup.sh and restore.sh, straight into the database. There is at most one row.</summary>
+public sealed class LastBackup
+{
+    public const int OnlyId = 1;
+
+    public int Id { get; init; } = OnlyId;
+    public DateTimeOffset At { get; init; }
+    public long Bytes { get; init; }
 }
