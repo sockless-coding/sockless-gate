@@ -131,6 +131,7 @@ services.AddSingleton<ProblemBoard>();
 services.AddSingleton<SeenCertificates>();
 services.AddScoped<FindProblems>();
 services.AddSingleton<WatchForProblems>().AddHostedService(provider => provider.GetRequiredService<WatchForProblems>());
+services.AddSingleton<SendWeeklySummary>().AddHostedService(provider => provider.GetRequiredService<SendWeeklySummary>());
 services.AddSingleton<MatchFirewallRules>().AddHostedService(provider => provider.GetRequiredService<MatchFirewallRules>());
 services.AddSingleton<EndTemporaryChanges>().AddHostedService(provider => provider.GetRequiredService<EndTemporaryChanges>());
 services.AddSingleton<CollectStrictTrial>().AddHostedService(provider => provider.GetRequiredService<CollectStrictTrial>());

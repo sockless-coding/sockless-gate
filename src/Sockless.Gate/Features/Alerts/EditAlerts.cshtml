@@ -4,7 +4,13 @@
 @{ ViewData["Title"] = "Alerts"; ViewData["Section"] = "Alerts"; }
 <div class="page-header">
     <div><h1>Alerts</h1><p>What is wrong now, and who is told about it. Sockless Gate looks every minute.</p></div>
-    @if (Model.HasReceiver) { <form method="post" asp-page-handler="Test"><button class="btn" type="submit">Send test message</button></form> }
+    @if (Model.HasReceiver)
+    {
+        <div class="actions">
+            <form method="post" asp-page-handler="Test"><button class="btn" type="submit">Send test message</button></form>
+            <form method="post" asp-page-handler="Summary"><button class="btn" type="submit">Send last week's summary</button></form>
+        </div>
+    }
 </div>
 <partial name="/Common/Layout/_Errors.cshtml" />
 @if (Model.DeliveryProblem is { } undelivered)
@@ -50,6 +56,14 @@ else
             <field-error for="Input.BackupDays" />
         </div>
         <p class="secondary small">Messages name your sites, but never contain visitors' addresses. When Sockless Gate itself is down, nobody tells you. Use an outside check for that.</p>
+    </section>
+    <section class="card">
+        <h2>Weekly summary</h2>
+        <div class="field">
+            <div class="check"><input asp-for="Input.WeeklySummary"><label asp-for="Input.WeeklySummary">Send a summary every Monday</label></div>
+            <p class="hint">About the week before, from Monday to Sunday: open problems, requests, what was refused and why, errors, the busiest sites and the last backup. It is sent at 06:00 UTC, or later when Sockless Gate was off.</p>
+            <field-error for="Input.WeeklySummary" />
+        </div>
     </section>
     <section class="card">
         <h2>Webhook</h2>

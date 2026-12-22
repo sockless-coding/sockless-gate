@@ -328,6 +328,10 @@ A worker (`Features/Alerts`) looks for problems every minute and sends a webhook
   - Hosts with the same address share one check and one alert. The alert names the hosts, not the address.
 - Gate can't see backup files. `backup.sh` writes the time and size of each finished backup to the table `LastBackup`, and `restore.sh` does so too, because the restored database only knows of earlier ones. If that fails, the backup still counts as made. Whether the file still exists isn't checked.
 - Gate can't report its own outage. `README.md` says so.
+- **Weekly summary** (`SendWeeklySummary`): optional and off at first, to the same receivers. It has the open problems, requests compared with the week before, refusals per reason, errors, the busiest sites and the last backup. No addresses and no pages.
+  - It covers Monday to Sunday in UTC, because it reads the totals per day, and is sent on Monday from 06:00 UTC. When Gate was off then, it is sent as soon as Gate is back. The Monday it was due is stored, so a restart doesn't repeat it.
+  - The comparison is left out until the whole week before was counted.
+  - Problems that were solved during the week are not in it, because alerts are deleted when they are solved.
 - Email uses MailKit (MIT). .NET's own mail client can't use TLS from the start, and Microsoft advises against it.
 
 ### Bans and firewall rules
@@ -477,7 +481,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **TrialMatch**: day, host, path, firewall rule, requests
 - **TrialPosition**: last CrowdSec alert read
 - **Alert**: what it is about, title, message, since when, when it was sent
-- **AlertSettings**: webhook (encrypted), mail server and login, which kinds, days without a backup
+- **AlertSettings**: webhook (encrypted), mail server and login, which kinds, days without a backup, weekly summary and when it was last due
 - **LastBackup**: when the last backup was made, and its size
 - **AuditEntry**: who changed what, when, before and after
 

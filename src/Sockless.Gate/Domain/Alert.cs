@@ -76,12 +76,18 @@ public sealed class AlertSettings
     public int BackupDays { get; set; } = DefaultBackupDays;
     public const int DefaultBackupDays = 2;
 
+    /// <summary>Also sends what happened last week, every Monday.</summary>
+    public bool WeeklySummary { get; set; }
+
+    /// <summary>The Monday on which the last summary was due.</summary>
+    public DateTimeOffset? SummarySentFor { get; set; }
+
     public bool HasReceiver => WebhookFormat != WebhookFormat.Off || MailServer != "";
 
     public object Snapshot() => new
     {
         WebhookFormat = WebhookFormat.ToString(), WebhookHost, MailServer, MailPort, MailSecurity = MailSecurity.ToString(), MailUser, MailFrom, MailTo,
-        Muted = Muted.Select(k => k.ToString()).ToArray(), BackupDays,
+        Muted = Muted.Select(k => k.ToString()).ToArray(), BackupDays, WeeklySummary,
     };
 }
 
