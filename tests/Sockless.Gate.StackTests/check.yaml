@@ -36,6 +36,11 @@ services:
     image: traefik/whoami:latest
     networks: [edge]
 
+  # A backend that a check stops.
+  fragile:
+    image: traefik/whoami:latest
+    networks: [edge]
+
   keycloak:
     image: quay.io/keycloak/keycloak:26.8.3
     command: start-dev --import-realm

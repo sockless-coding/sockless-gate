@@ -21,6 +21,7 @@ public sealed class FakeNeighbours : IAsyncDisposable
     public ConcurrentQueue<string> Messages { get; } = [];
     public bool CrowdSecIsUp { get; set; } = true;
     public string Routers { get; set; } = "[]";
+    public string Checks { get; set; } = "[]";
     public int WebhookStatus { get; set; } = 200;
 
     private FakeNeighbours()
@@ -31,6 +32,7 @@ public sealed class FakeNeighbours : IAsyncDisposable
         _app.Urls.Add("http://127.0.0.1:0");
         _app.MapGet("/health", () => CrowdSecIsUp ? Results.Ok() : Results.StatusCode(503));
         _app.MapGet("/api/http/routers", () => Results.Text(Routers, "application/json"));
+        _app.MapGet("/api/tcp/services", () => Results.Text(Checks, "application/json"));
         _app.MapPost("/hook/s3cret", async (HttpRequest request) =>
         {
             if (WebhookStatus == 200)
@@ -79,7 +81,7 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
     {
         ["Input.WebhookFormat"] = format, ["Input.WebhookUrl"] = url, ["Input.MailPort"] = "587",
         // Statistics and backups are left out: these tests have no access log and no backup.
-        ["Input.Kinds[0]"] = "Certificates", ["Input.Kinds[1]"] = "Services", ["Input.Kinds[2]"] = "Errors", ["Input.Kinds[3]"] = "Blocked",
+        ["Input.Kinds[0]"] = "Certificates", ["Input.Kinds[1]"] = "Services", ["Input.Kinds[2]"] = "Errors", ["Input.Kinds[3]"] = "Blocked", ["Input.Kinds[4]"] = "Backends",
     };
 
     private async Task<HttpClient> AdminAsync(string format = "Json")
@@ -235,6 +237,80 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Contains("has expired", NextMessage());
     }
 
+    /// <summary>What Traefik says about each address. The names don't matter, except for where they came from.</summary>
+    private void TraefikSees(params (string Address, string Status)[] backends) => _neighbours.Checks =
+        $"[{string.Join(',', backends.Select((b, i) => $$$"""{"name":"check-{{{i}}}@http","serverStatus":{"{{{b.Address}}}":"{{{b.Status}}}"}}"""))}]";
+
+    private async Task<string> BackendOfAsync(ProxyHost host, string url)
+    {
+        await QueryAsync(db => db.Hosts.Where(h => h.Id == host.Id).ExecuteUpdateAsync(s => s.SetProperty(h => h.BackendUrl, url), Ct));
+        return url["http://".Length..];
+    }
+
+    [Fact]
+    public async Task A_backend_that_is_down_is_one_problem_for_all_its_sites()
+    {
+        var admin = await AdminAsync();
+        var shared = await BackendOfAsync(await ServedHostAsync(admin, "wiki.example.com"), "http://192.0.2.40:8080");
+        await BackendOfAsync(await ServedHostAsync(admin, "docs.example.com"), "http://192.0.2.40:8080");
+        var other = await BackendOfAsync(await ServedHostAsync(admin, "photos.example.com"), "http://192.0.2.41:8080");
+
+        TraefikSees((shared, "DOWN"), (other, "UP"));
+        await PassAsync(0);
+        Assert.Empty(_neighbours.Messages); // it may only be restarting
+        Assert.Contains("doesn't answer", await (await admin.GetAsync("/alerts", Ct)).TextAsync());
+        await PassAsync(3);
+        var message = NextMessage();
+        Assert.Contains("The backend of ", message);
+        Assert.Contains("wiki", message);
+        Assert.Contains("docs", message);
+        Assert.DoesNotContain("photos", message);
+        Assert.DoesNotContain("192.0.2.40", message);
+
+        // Traefik says "UP" for a moment after every change of the config.
+        TraefikSees((shared, "UP"), (other, "UP"));
+        await PassAsync(1);
+        TraefikSees((shared, "DOWN"), (other, "UP"));
+        await PassAsync(60);
+        Assert.Empty(_neighbours.Messages);
+
+        TraefikSees((shared, "UP"), (other, "UP"));
+        await PassAsync(11);
+        Assert.Contains("Solved: The backend of", NextMessage());
+    }
+
+    [Fact]
+    public async Task A_backend_that_was_not_checked_is_neither_down_nor_back()
+    {
+        var admin = await AdminAsync();
+        var address = await BackendOfAsync(await ServedHostAsync(admin, "wiki.example.com"), "http://192.0.2.40:8080");
+        await PassAsync(0);
+        await PassAsync(5);
+        Assert.Empty(_neighbours.Messages);
+        TraefikSees((address, "DOWN"));
+        await PassAsync(0);
+        await PassAsync(3);
+        Assert.Contains("doesn't answer", NextMessage());
+        foreach (var answer in (string[])["[]", "not json"])
+        {
+            _neighbours.Checks = answer;
+            await PassAsync(20);
+            Assert.Empty(_neighbours.Messages);
+        }
+    }
+
+    [Fact]
+    public async Task A_host_in_maintenance_may_have_its_backend_down()
+    {
+        var admin = await AdminAsync();
+        var host = await ServedHostAsync(admin, "wiki.example.com");
+        TraefikSees((await BackendOfAsync(host, "http://192.0.2.40:8080"), "DOWN"));
+        await QueryAsync(db => db.Hosts.ExecuteUpdateAsync(s => s.SetProperty(h => h.Maintenance, true), Ct));
+        await PassAsync(0);
+        await PassAsync(5);
+        Assert.Empty(_neighbours.Messages);
+    }
+
     private Task BackupAsync(DateTimeOffset at) => QueryAsync(async db =>
     {
         await db.LastBackup.ExecuteDeleteAsync(Ct);
@@ -245,7 +321,7 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
     private async Task<HttpClient> BackupAdminAsync(string days = "2")
     {
         var admin = await _app.SignedInAsync(Role.Admin);
-        var saved = await admin.SubmitAsync("/alerts", new(Webhook($"{_neighbours.Url}/hook/s3cret")) { ["Input.Kinds[4]"] = "Backups", ["Input.BackupDays"] = days });
+        var saved = await admin.SubmitAsync("/alerts", new(Webhook($"{_neighbours.Url}/hook/s3cret")) { ["Input.Kinds[5]"] = "Backups", ["Input.BackupDays"] = days });
         Assert.True(saved.StatusCode == HttpStatusCode.Redirect, await saved.TextAsync());
         return admin;
     }

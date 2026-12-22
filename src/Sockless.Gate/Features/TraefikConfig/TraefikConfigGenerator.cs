@@ -25,6 +25,13 @@ public static class TraefikConfigGenerator
     /// <summary>Stands in for the backend of a redirect. It belongs to Traefik and only answers "418".</summary>
     private const string NoService = "noop@internal";
 
+    /// <summary>Not published, and always there because Gate reads Traefik's API through it.</summary>
+    private const string InternalEntryPoint = "control";
+    private const string Nobody = "gate-nobody";
+
+    /// <summary>No visitor can have this address.</summary>
+    private const string NoAddress = "255.255.255.255/32";
+
     private const string CompressName = "gate-compress";
     private const string InsecureTransport = "gate-skip-verify";
 
@@ -69,7 +76,7 @@ public static class TraefikConfigGenerator
             routers.Count > 0 ? routers : null,
             services.Count > 0 ? services : null,
             middlewares,
-            skipVerify ? new() { [InsecureTransport] = new(true) } : null));
+            skipVerify ? new() { [InsecureTransport] = new(true) } : null), Checks(state));
 
         void AddRouter(string name, string rule, string? backend, bool insecureBackend, ProxyHost host, Guid policyId, RateLimit limit, bool signIn, string? strip)
         {
@@ -157,6 +164,19 @@ public static class TraefikConfigGenerator
         }
     }
 
+    /// <summary>
+    /// Makes Traefik try each backend. These services are separate from the ones that serve visitors, because Traefik takes
+    /// a service offline when its check fails. It only checks services that a router uses, so each has one that refuses everyone.
+    /// </summary>
+    private static TcpSection? Checks(RoutingState state)
+    {
+        var checks = BackendCheck.For(state.Hosts.Where(h => h.Enabled));
+        return checks.Count == 0 ? null : new(
+            new(checks.ToDictionary(c => c.Name, c => new TcpRouter($"HostSNI(`{c.Name}.invalid`)", [InternalEntryPoint], c.Name, [Nobody], new(true))), StringComparer.Ordinal),
+            new(checks.ToDictionary(c => c.Name, c => new TcpService(new([new(c.Address)], new("60s", "5s")))), StringComparer.Ordinal),
+            new(StringComparer.Ordinal) { [Nobody] = new(new([NoAddress])) });
+    }
+
     private static RedirectRegex Redirect(ProxyHost host)
     {
         var target = host.RedirectTo!.Replace("$", "$$"); // Traefik would read $1 as a part of the match
@@ -220,6 +240,9 @@ public static class TraefikConfigGenerator
 
         foreach (var rule in (http.Routers ?? []).GroupBy(r => r.Value.Rule).Where(g => g.Count() > 1))
             problems.Add($"Several routers share the rule {rule.Key}.");
+        foreach (var (name, router) in document.Tcp?.Routers ?? [])
+            if (router.EntryPoints is not [InternalEntryPoint] || router.Middlewares is not [Nobody] || document.Tcp!.Middlewares.GetValueOrDefault(Nobody)?.IpAllowList.SourceRange is not [NoAddress])
+                problems.Add($"The check {name} would let someone reach a backend.");
         return problems;
     }
 }

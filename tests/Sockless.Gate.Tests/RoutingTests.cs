@@ -90,11 +90,61 @@ public class RoutingTests
                   "wiki-example-com-11111111-22222222-strip": { "stripPrefix": { "prefixes": ["/admin"] } }
                 },
                 "serversTransports": { "gate-skip-verify": { "insecureSkipVerify": true } }
+              },
+              "tcp": {
+                "routers": {
+                  "check-1049e2eb4b67d9b8": { "rule": "HostSNI(`check-1049e2eb4b67d9b8.invalid`)", "entryPoints": ["control"], "service": "check-1049e2eb4b67d9b8", "middlewares": ["gate-nobody"], "tls": { "passthrough": true } },
+                  "check-e367d20468ff173c": { "rule": "HostSNI(`check-e367d20468ff173c.invalid`)", "entryPoints": ["control"], "service": "check-e367d20468ff173c", "middlewares": ["gate-nobody"], "tls": { "passthrough": true } }
+                },
+                "services": {
+                  "check-1049e2eb4b67d9b8": { "loadBalancer": { "servers": [{ "address": "192.0.2.41:8443" }], "healthCheck": { "interval": "60s", "timeout": "5s" } } },
+                  "check-e367d20468ff173c": { "loadBalancer": { "servers": [{ "address": "192.0.2.40:8080" }], "healthCheck": { "interval": "60s", "timeout": "5s" } } }
+                },
+                "middlewares": { "gate-nobody": { "ipAllowList": { "sourceRange": ["255.255.255.255/32"] } } }
               }
             }
             """)!;
         var indented = new JsonSerializerOptions(GetConfig.Json) { WriteIndented = true };
         Assert.Equal(expected.ToJsonString(indented), actual.ToJsonString(indented));
+    }
+
+    [Fact]
+    public void Each_address_is_checked_once_and_apart_from_the_site()
+    {
+        var (first, second, off) = (Host(), Host("docs.example.com"), Host("off.example.com"));
+        first.BackendUrl = "https://nas.example.com";
+        first.Routes.Add(new() { HostId = first.Id, PathPrefix = "/api", BackendUrl = "http://[2001:db8::1]:8080/" });
+        (second.Name, second.BackendUrl) = ("Docs", "https://NAS.example.com:443/");
+        (off.Enabled, off.BackendUrl) = (false, "http://192.0.2.99");
+        var redirect = Redirecting("https://new.example.com");
+
+        var checks = BackendCheck.For([first, second, redirect]);
+        Assert.Equal(["[2001:db8::1]:8080", "nas.example.com:443"], checks.Select(c => c.Address));
+        Assert.Equal(["Wiki/api"], checks[0].Users);
+        Assert.Equal(["Wiki", "Docs"], checks[1].Users);
+
+        var document = TraefikConfigGenerator.Generate(State(first, second, off));
+        Assert.Equal(checks.Select(c => c.Name).Order(StringComparer.Ordinal), document.Tcp!.Services.Keys);
+        Assert.Null(TraefikConfigGenerator.Generate(State(off)).Tcp);
+        Assert.Null(TraefikConfigGenerator.Generate(State(redirect)).Tcp);
+    }
+
+    [Fact]
+    public void The_final_check_rejects_a_backend_check_that_lets_someone_in()
+    {
+        var document = TraefikConfigGenerator.Generate(State(Host()));
+        Assert.Empty(TraefikConfigGenerator.Check(document));
+        var tcp = document.Tcp!;
+        var (name, router) = tcp.Routers.Single();
+        foreach (var open in (TcpRouter[])[router with { Middlewares = [] }, router with { EntryPoints = ["websecure"] }, router with { EntryPoints = [] }])
+        {
+            tcp.Routers[name] = open;
+            Assert.Contains("would let someone reach", Assert.Single(TraefikConfigGenerator.Check(document)));
+        }
+
+        tcp.Routers[name] = router;
+        tcp.Middlewares["gate-nobody"] = new(new(["0.0.0.0/0"]));
+        Assert.Contains("would let someone reach", Assert.Single(TraefikConfigGenerator.Check(document)));
     }
 
     [Fact]

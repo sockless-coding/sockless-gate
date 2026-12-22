@@ -303,6 +303,7 @@ A worker (`Features/Alerts`) looks for problems every minute and sends a webhook
 | Uploaded certificate | 30 days before it expires, again at 7 days, and when it has expired |
 | Automatic certificate | Less than a tenth of its lifetime left, which means that renewing failed for a while. Or none at all for 30 minutes |
 | CrowdSec, Traefik, or a route that Traefik doesn't serve | Lasted 3 minutes |
+| A backend that doesn't answer | Lasted 3 minutes, on top of the minute between checks. Not for hosts in maintenance |
 | Config refused by the final check | Lasted a minute |
 | Errors | At least 20 in 10 minutes, and a quarter of what wasn't refused |
 | Blocked requests | At least 300 in 10 minutes, and 10 times as many as usual in the last 7 days |
@@ -314,6 +315,11 @@ A worker (`Features/Alerts`) looks for problems every minute and sends a webhook
 - **Messages never contain visitors' addresses**, because they leave the server.
 - The address of a webhook is a secret, so it is encrypted, never shown, and left out of the log. A saved mail password is only sent to the server it was entered for, and never unencrypted.
 - Other slices report problems of their own on `Common/ProblemBoard`.
+- **Backends are checked by Traefik**, because Gate can't reach them. Every minute it opens a connection to each address and closes it again, without sending a request. That doesn't notice an app that accepts connections but only gives errors; the alert about errors does.
+  - Traefik takes a service offline when its check fails, so the checks have TCP services of their own (`check-...`). A wrong result can cost an alert, never a site.
+  - Traefik only checks services that a router uses. These routers are on the unpublished entry point `control` and refuse every address (`gate-nobody`). The final check refuses any config where that isn't so. They are the only routers without the WAF or LAN-only.
+  - After every change of the config, Traefik calls all backends "UP" until its next check. The 10 minutes above keep that from looking solved.
+  - Hosts with the same address share one check and one alert. The alert names the hosts, not the address.
 - Gate can't see backup files. `backup.sh` writes the time and size of each finished backup to the table `LastBackup`, and `restore.sh` does so too, because the restored database only knows of earlier ones. If that fails, the backup still counts as made. Whether the file still exists isn't checked.
 - Gate can't report its own outage. `README.md` says so.
 - Email uses MailKit (MIT). .NET's own mail client can't use TLS from the start, and Microsoft advises against it.

@@ -1,7 +1,7 @@
 namespace Sockless.Gate.Domain;
 
 /// <summary>What alerts can be turned on and off by. Stored as a number, so values must not be renumbered.</summary>
-public enum AlertKind { Certificates = 0, Services = 1, Errors = 2, Blocked = 3, Statistics = 4, Backups = 5 }
+public enum AlertKind { Certificates = 0, Services = 1, Errors = 2, Blocked = 3, Statistics = 4, Backups = 5, Backends = 6 }
 
 public static class AlertKinds
 {
@@ -12,7 +12,8 @@ public static class AlertKinds
         AlertKind.Errors => "Sites that answer many requests with an error",
         AlertKind.Blocked => "Many more blocked requests than usual",
         AlertKind.Statistics => "Statistics that stop",
-        _ => "Backups that stop",
+        AlertKind.Backups => "Backups that stop",
+        _ => "Backends that don't answer",
     };
 }
 

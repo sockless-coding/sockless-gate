@@ -21,6 +21,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Sign-in before a site, through a service such as Authelia or Authentik
 - Undoing a change to a host, access policy, sign-in service or firewall rule from the audit log
 - Alerts by webhook or email, and a page that shows what is wrong now
+- An alert when a backend doesn't answer. Traefik checks the connection, apart from the site itself
 - Backup and restore scripts, and an alert when backups stop
 - `deploy/init.sh`: makes the passwords and keys of a new installation and writes them to the three files that need them. Tested with Git Bash on Windows and in a Debian container, not yet on a real server
 - Import of hosts from Nginx Proxy Manager, through `deploy/export-npm.sh` and a page under Hosts
