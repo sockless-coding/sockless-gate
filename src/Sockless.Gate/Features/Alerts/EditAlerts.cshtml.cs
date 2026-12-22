@@ -12,7 +12,7 @@ namespace Sockless.Gate.Features.Alerts;
 
 /// <summary>What is wrong now, and who is told about it. Saved secrets are never shown.</summary>
 [Authorize(Capabilities.ManageAlerts)]
-public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifier notifier, WatchForProblems watcher) : PageModel
+public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifier notifier, WatchForProblems watcher, SendWeeklySummary summary) : PageModel
 {
     public sealed class AlertInput
     {
@@ -27,6 +27,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         [StringLength(200)] public string? MailFrom { get; set; }
         [StringLength(1000)] public string? MailTo { get; set; }
         [Range(1, 90, ErrorMessage = "Enter a number of days from 1 to 90.")] public int BackupDays { get; set; } = AlertSettings.DefaultBackupDays;
+        public bool WeeklySummary { get; set; }
         public List<AlertKind> Kinds { get; set; } = [];
     }
 
@@ -36,7 +37,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
     public bool HasPassword { get; private set; }
     public bool HasReceiver { get; private set; }
     public LastBackup? LastBackup { get; private set; }
-    public string? DeliveryProblem => watcher.DeliveryProblem;
+    public string? DeliveryProblem => watcher.DeliveryProblem ?? summary.DeliveryProblem;
 
     public async Task OnGetAsync(CancellationToken ct)
     {
@@ -44,7 +45,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         Input = new()
         {
             WebhookFormat = settings.WebhookFormat, MailServer = settings.MailServer, MailPort = settings.MailPort, MailSecurity = settings.MailSecurity,
-            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, BackupDays = settings.BackupDays, Kinds = [.. Enum.GetValues<AlertKind>().Except(settings.Muted)],
+            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, BackupDays = settings.BackupDays, WeeklySummary = settings.WeeklySummary, Kinds = [.. Enum.GetValues<AlertKind>().Except(settings.Muted)],
         };
     }
 
@@ -57,6 +58,11 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         ReadMail(settings);
         settings.BackupDays = Input.BackupDays;
         settings.Muted = [.. Enum.GetValues<AlertKind>().Except(Input.Kinds)];
+        if (Input.WeeklySummary && !settings.WeeklySummary)
+            settings.SummarySentFor = SendWeeklySummary.MondayOf(DateTimeOffset.UtcNow); // the first one comes next Monday
+        settings.WeeklySummary = Input.WeeklySummary;
+        if (settings is { WeeklySummary: true, HasReceiver: false } && ModelState.IsValid)
+            ModelState.AddModelError("Input.WeeklySummary", "Fill in a webhook or a mail server too, or the summary has nowhere to go.");
         if (!ModelState.IsValid)
             return Page(); // nothing was saved
 
@@ -68,15 +74,25 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         return Redirect("/alerts");
     }
 
-    public async Task<IActionResult> OnPostTestAsync(CancellationToken ct)
+    public Task<IActionResult> OnPostTestAsync(CancellationToken ct) =>
+        SendAsync("Sockless Gate: test message", "Alerts from Sockless Gate arrive here.", "The test message was sent. Check that it arrived.", ct);
+
+    /// <summary>To see what it looks like. The one on Monday comes all the same.</summary>
+    public async Task<IActionResult> OnPostSummaryAsync(CancellationToken ct)
+    {
+        var (title, text) = await SendWeeklySummary.WriteAsync(db, DateTimeOffset.UtcNow, ct);
+        return await SendAsync(title, text, "Last week's summary was sent. Check that it arrived.", ct);
+    }
+
+    private async Task<IActionResult> SendAsync(string title, string text, string notice, CancellationToken ct)
     {
         ModelState.Clear();
         if (await db.AlertSettings.AsNoTracking().SingleOrDefaultAsync(ct) is { HasReceiver: true } settings)
         {
-            var delivery = await notifier.SendAsync(settings, "Sockless Gate: test message", "Alerts from Sockless Gate arrive here.", ct);
+            var delivery = await notifier.SendAsync(settings, title, text, ct);
             if (delivery.Problems.Count == 0)
             {
-                this.Notify("The test message was sent. Check that it arrived.");
+                this.Notify(notice);
                 return Redirect("/alerts");
             }
 

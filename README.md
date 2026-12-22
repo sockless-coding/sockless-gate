@@ -205,6 +205,8 @@ Sockless Gate can tell you when something is wrong: a certificate that expires o
 
 Without this, the same page still shows what is wrong. Messages name your sites, but never contain visitors' addresses.
 
+To get a message every Monday about the week before, turn on **Send a summary every Monday** on the same page. It has the open problems, traffic, refused requests, errors, the busiest sites and the last backup. **Send last week's summary** shows what it looks like.
+
 A backend counts as down when Traefik can't connect to it for a few minutes. Before you work on one, put its host in maintenance, and there is no alert.
 
 **If Sockless Gate or the whole server is down, it can't tell you.** Let something outside check one of your sites.

@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222193202_TemporaryChanges";
+    public override string LastMigrationId => "20261222202046_WeeklySummary";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -225,6 +225,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsRequired()
                     .HasColumnType("text");
 
+                b.Property<DateTimeOffset?>("SummarySentFor")
+                    .HasColumnType("timestamp with time zone");
+
                 b.Property<string>("WebhookFormat")
                     .IsRequired()
                     .HasColumnType("text");
@@ -232,6 +235,9 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.Property<string>("WebhookHost")
                     .IsRequired()
                     .HasColumnType("text");
+
+                b.Property<bool>("WeeklySummary")
+                    .HasColumnType("boolean");
 
                 b.HasKey("Id");
 
