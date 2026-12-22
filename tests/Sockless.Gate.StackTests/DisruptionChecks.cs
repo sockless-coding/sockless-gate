@@ -34,6 +34,37 @@ public sealed class DisruptionChecks(Stack stack)
     }
 
     [Fact]
+    public async Task Gate_notices_a_backend_that_is_down_and_nobody_gets_past_the_firewall_through_the_check()
+    {
+        var admin = await stack.AdminAsync();
+        await admin.AddHostAsync("fragile.example.com", new() { ["Input.BackendUrl"] = "http://fragile" });
+        await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://fragile.example.com/") == 200);
+
+        var config = await stack.ComposeAsync("exec", "-T", "traefik", "wget", "-qO-", "--header", "Host: traefik", "http://127.0.0.1:8081/api/tcp/routers");
+        var name = System.Text.RegularExpressions.Regex.Match(config, "check-[0-9a-f]{16}\\.invalid").Value;
+        Assert.NotEqual("", name);
+        Task<string> AskAsync(string port) => stack.ComposeAsync("exec", "-T", "swede", "sh", "-c",
+            $"curl -sSk -o /dev/null -w '%{{http_code}}' --max-time 10 --connect-to ::traefik:{port} https://{name}/ 2>&1 || true");
+        // The backend speaks plain HTTP, so reaching it would give "wrong version number" instead.
+        Assert.Contains("unexpected eof", await AskAsync("8081"));
+        Assert.Contains("404", await AskAsync("443"));
+
+        await stack.ComposeAsync("stop", "-t", "1", "fragile");
+        try
+        {
+            await Stack.EventuallyAsync("Gate notices", async () => (await admin.GateAsync("/alerts")).Text.Contains("The backend of fragile doesn't answer"), TimeSpan.FromMinutes(4));
+            Assert.Equal(200, await admin.StatusAsync("https://ready.example.com/"));
+        }
+        finally
+        {
+            await stack.ComposeAsync("start", "fragile");
+        }
+
+        // Its own service has no check, so it is back at once and doesn't wait for one.
+        await Stack.EventuallyAsync("the site is back", async () => await admin.StatusAsync("https://fragile.example.com/") == 200, TimeSpan.FromSeconds(15));
+    }
+
+    [Fact]
     public async Task Sites_stay_up_while_Gate_or_its_database_is_down()
     {
         // Traefik asks every 5 seconds, so this covers at least two answers it can't use.

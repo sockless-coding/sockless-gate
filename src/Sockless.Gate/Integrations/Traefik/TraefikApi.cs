@@ -21,22 +21,33 @@ public sealed record ServedCertificate(string Subject, string Issuer, DateTimeOf
 public sealed class TraefikApi(HttpClient http, IOptions<GateOptions> options, ILogger<TraefikApi> logger)
 {
     /// <summary>Routers that came from this app, keyed by name without the @http suffix.</summary>
-    public async Task<IReadOnlyDictionary<string, TraefikRouter>?> GetOurRoutersAsync(CancellationToken ct)
+    public async Task<IReadOnlyDictionary<string, TraefikRouter>?> GetOurRoutersAsync(CancellationToken ct) =>
+        (await GetAllAsync<TraefikRouter>("api/http/routers", ct))?.Where(r => r.Name.EndsWith("@http", StringComparison.Ordinal)).ToDictionary(r => r.Name[..^5]);
+
+    /// <summary>
+    /// Whether Traefik could connect, for every address it checks. After a change of the config, and after a start, it says
+    /// yes until its next check.
+    /// </summary>
+    public async Task<IReadOnlyDictionary<string, bool>?> GetBackendsAsync(CancellationToken ct) =>
+        (await GetAllAsync<CheckedService>("api/tcp/services", ct))?.Where(s => s.Name.EndsWith("@http", StringComparison.Ordinal))
+            .SelectMany(s => s.ServerStatus ?? []).DistinctBy(s => s.Key).ToDictionary(s => s.Key, s => s.Value != "DOWN");
+
+    private sealed record CheckedService(string Name, Dictionary<string, string>? ServerStatus);
+
+    private async Task<List<T>?> GetAllAsync<T>(string path, CancellationToken ct)
     {
         try
         {
-            var routers = new Dictionary<string, TraefikRouter>();
+            List<T> all = [];
             for (var page = 1; ; page++)
             {
-                using var response = await http.GetAsync($"api/http/routers?per_page=100&page={page}", ct);
+                using var response = await http.GetAsync($"{path}?per_page=100&page={page}", ct);
                 response.EnsureSuccessStatusCode();
-                foreach (var router in await response.Content.ReadFromJsonAsync<TraefikRouter[]>(ct) ?? [])
-                    if (router.Name.EndsWith("@http", StringComparison.Ordinal))
-                        routers[router.Name[..^5]] = router;
+                all.AddRange(await response.Content.ReadFromJsonAsync<T[]>(ct) ?? []);
 
                 // Traefik answers with the next page number, which is 1 again on the last page.
                 if (!response.Headers.TryGetValues("X-Next-Page", out var next) || next.First() != (page + 1).ToString())
-                    return routers;
+                    return all;
             }
         }
         catch (Exception e) when (e is HttpRequestException or JsonException || (e is OperationCanceledException && !ct.IsCancellationRequested))

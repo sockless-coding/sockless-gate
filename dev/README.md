@@ -34,7 +34,8 @@ Names that end in `.localhost` always lead to this PC, so you can make up hosts.
    curl.exe -k -H "X-Forwarded-For: 198.51.100.7" https://test.localhost/.env https://test.localhost/.git/config
    ```
 
-6. **CrowdSec down:** `docker stop sockless-gate-dev-crowdsec-1`, and `docker start` to bring it back.
+6. **A backend down:** add the host `gone.localhost` with the backend `http://192.0.2.1`. After a minute or two it appears under **Alerts**.
+7. **CrowdSec down:** `docker stop sockless-gate-dev-crowdsec-1`, and `docker start` to bring it back.
 
 Pretending to be another address only works here. A real installation ignores those headers.
 

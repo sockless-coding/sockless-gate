@@ -174,7 +174,7 @@ To change the page, edit `deploy/pages/maintenance.html`. It works at once, with
 
 ## Alerts
 
-Sockless Gate can tell you when something is wrong: a certificate that expires or doesn't arrive, Traefik or CrowdSec being down, a site with many errors, an unusual number of blocked requests, or backups that stop. You get one message when a problem has lasted for a while, and one when it is solved.
+Sockless Gate can tell you when something is wrong: a certificate that expires or doesn't arrive, Traefik or CrowdSec being down, a backend that doesn't answer, a site with many errors, an unusual number of blocked requests, or backups that stop. You get one message when a problem has lasted for a while, and one when it is solved.
 
 1. In `.env`, add `COMPOSE_FILE=compose.yaml:compose.alerts.yaml`, with any other extra files in between. This gives Gate's container outgoing network access, which it doesn't have otherwise.
 2. If the receiver's certificate comes from a company CA, put the CA certificate (PEM) in `secrets/ca/`.
@@ -182,6 +182,8 @@ Sockless Gate can tell you when something is wrong: a certificate that expires o
 4. In Sockless Gate, choose **Alerts** and enter a webhook, a mail server or both. Then send a test message.
 
 Without this, the same page still shows what is wrong. Messages name your sites, but never contain visitors' addresses.
+
+A backend counts as down when Traefik can't connect to it for a few minutes. Before you work on one, put its host in maintenance, and there is no alert.
 
 **If Sockless Gate or the whole server is down, it can't tell you.** Let something outside check one of your sites.
 
@@ -241,6 +243,7 @@ docker compose up -d
 - **The admin page's certificate** is now chosen under **Settings**. It stays with the issuer `le` until you change it. If you edited `traefik/dynamic/gate.yml`, take over the new `tls: {}` there. Then run `docker compose kill -s HUP traefik`.
 - **Trying Strict** needs the new files for Traefik and CrowdSec. Before you choose that level for a host, run `docker compose up -d` and then `docker compose kill -s HUP traefik`. Without them, Traefik doesn't serve the host.
 - **The alert for missing backups** starts with the first update that has it. It says that there is no backup yet until `backup.sh` has run once more.
+- **The alert for backends that don't answer** is on after updating. Traefik then opens a connection to each backend every minute, which some apps mention in their log.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 

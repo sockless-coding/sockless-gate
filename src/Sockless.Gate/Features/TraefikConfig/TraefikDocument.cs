@@ -5,7 +5,7 @@ namespace Sockless.Gate.Features.TraefikConfig;
 // The part of Traefik's dynamic configuration that Gate generates (Traefik v3.7). Null members are left out, because
 // Traefik rejects empty sections.
 
-public sealed record TraefikDocument(HttpSection Http);
+public sealed record TraefikDocument(HttpSection Http, TcpSection? Tcp = null);
 
 public sealed record HttpSection(
     SortedDictionary<string, Router>? Routers,
@@ -21,6 +21,18 @@ public sealed record Service(LoadBalancer LoadBalancer);
 public sealed record LoadBalancer(Server[] Servers, string? ServersTransport = null);
 public sealed record Server(string Url);
 public sealed record ServersTransport(bool InsecureSkipVerify);
+
+/// <summary>Only for checking backends. No visitor's request comes through here.</summary>
+public sealed record TcpSection(SortedDictionary<string, TcpRouter> Routers, SortedDictionary<string, TcpService> Services, SortedDictionary<string, TcpMiddleware> Middlewares);
+
+public sealed record TcpRouter(string Rule, string[] EntryPoints, string Service, string[] Middlewares, TcpTls Tls);
+public sealed record TcpTls(bool Passthrough);
+public sealed record TcpService(TcpLoadBalancer LoadBalancer);
+public sealed record TcpLoadBalancer(TcpServer[] Servers, TcpHealthCheck HealthCheck);
+public sealed record TcpServer(string Address);
+public sealed record TcpHealthCheck(string Interval, string Timeout);
+public sealed record TcpMiddleware(IpAllowList IpAllowList);
+public sealed record IpAllowList(string[] SourceRange);
 
 public sealed record Middleware(Compress? Compress = null, StripPrefix? StripPrefix = null, PluginSection? Plugin = null, HeadersSection? Headers = null,
     RedirectRegex? RedirectRegex = null, RateLimitSection? RateLimit = null, ForwardAuth? ForwardAuth = null);

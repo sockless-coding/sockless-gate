@@ -51,6 +51,7 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
         await CheckBackupAsync(now, found, ct);
         await CheckCrowdSecAsync(state, found, ct);
         await CheckRoutesAsync(state, found, unknown, ct);
+        await CheckBackendsAsync(state, found, unknown, ct);
         CheckUploaded(state, now, found);
         await CheckServedAsync(state, now, found, ct);
         await CheckTrafficAsync(state, now, found, ct);
@@ -96,6 +97,25 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
             if (names.Any(n => routers.GetValueOrDefault(n)?.Status != "enabled"))
                 found.Add(new($"route:{host.Id}", AlertKind.Services, $"Traefik doesn't serve {host.Name} as configured",
                     errors.Count > 0 ? string.Join(" ", errors) : "A route is missing there.", Outage));
+        }
+    }
+
+    /// <summary>Traefik does the checking, because Gate has no way to the backends.</summary>
+    private async Task CheckBackendsAsync(RoutingState state, List<Problem> found, List<string> unknown, CancellationToken ct)
+    {
+        // Whoever puts a host in maintenance expects its backend to go away.
+        var checks = BackendCheck.For(state.Hosts.Where(h => h is { Enabled: true, Maintenance: false }));
+        if (checks.Count == 0)
+            return;
+        var backends = await traefik.GetBackendsAsync(ct);
+        foreach (var check in checks)
+        {
+            var key = $"backend:{check.Name}";
+            if (backends is null || !backends.TryGetValue(check.Address, out var answers))
+                unknown.Add(key);
+            else if (!answers)
+                found.Add(new(key, AlertKind.Backends, $"The backend of {Some(check.Users)} doesn't answer",
+                    "Traefik can't connect to it, so visitors get an error. Check that the app and its machine are running.", Outage));
         }
     }
 
@@ -175,6 +195,9 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
                     $"{count} in the last {Window.TotalMinutes:0} minutes, mostly for this reason: {blocked.MaxBy(r => r.Requests)!.Outcome.Label()}. They were refused, so there may be nothing to do."));
         }
     }
+
+    /// <summary>Short enough for a title.</summary>
+    private static string Some(IReadOnlyList<string> names) => names.Count <= 4 ? string.Join(", ", names) : $"{string.Join(", ", names.Take(3))} and {names.Count - 3} more";
 
     private static string Names(IEnumerable<ProxyHost> hosts) => string.Join(", ", hosts.Select(h => h.Name));
 }
