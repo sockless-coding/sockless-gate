@@ -94,9 +94,9 @@ public sealed class FakeCrowdSec : IAsyncDisposable
           {"meta":[{"key":"rule_name","value":"native_rule:949110"},{"key":"message","value":"Inbound Anomaly Score Exceeded"},{"key":"uri","value":"{{uri}}"},{"key":"matched_zones","value":"TX.blocking_inbound_anomaly_score"},{"key":"target_fqdn","value":"{{host}}"}]}]}
         """;
 
-    public static string Ban(string scope, string value, string scenario, string duration, string country = "SE") => $$"""
+    public static string Ban(string scope, string value, string scenario, string duration, string country = "SE", string origin = "crowdsec") => $$"""
         {"kind":"crowdsec","created_at":"2026-12-18T19:56:08Z","start_at":"2026-12-18T19:56:07Z","scenario":"{{scenario}}","events":null,"meta":null,"source":{"ip":"{{value}}","scope":"{{scope}}","value":"{{value}}","cn":"{{country}}"},
-         "decisions":[{"duration":"{{duration}}","id":4,"origin":"crowdsec","scenario":"{{scenario}}","scope":"{{scope}}","simulated":false,"type":"ban","value":"{{value}}"}]}
+         "decisions":[{"duration":"{{duration}}","id":4,"origin":"{{origin}}","scenario":"{{scenario}}","scope":"{{scope}}","simulated":false,"type":"ban","value":"{{value}}"}]}
         """;
 }
 

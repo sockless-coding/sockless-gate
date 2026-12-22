@@ -143,6 +143,18 @@ If something is refused, **Blocked requests** shows the rule behind it. An Admin
 
 Admins can also add rules of their own under **Firewall rules**, for example to refuse an old admin page. CrowdSec checks a rule before using it.
 
+## When a visitor is refused
+
+Ask for their IP address, then choose **Look up an address** under **Blocked requests** or **Bans**. The page shows:
+
+- whether the address is banned, also by the community blocklist, with a button to lift the ban
+- what was refused in the last 14 days, and why
+- which sites let the address in now, and what stands in the way at the others
+
+It links to what you can do about it, such as letting the address in for a while. Only Operators and Admins can use it.
+
+Visitors need to give the address they had at that moment. A phone has another one on the mobile network than on Wi-Fi.
+
 ## Limits per visitor
 
 A host can limit how many requests each visitor makes, and a path route can have a limit of its own. The main use is a sign-in page, where it stops someone from trying thousands of passwords:
