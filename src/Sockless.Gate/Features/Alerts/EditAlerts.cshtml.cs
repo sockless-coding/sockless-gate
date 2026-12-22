@@ -26,6 +26,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         [StringLength(500)] public string? MailPassword { get; set; }
         [StringLength(200)] public string? MailFrom { get; set; }
         [StringLength(1000)] public string? MailTo { get; set; }
+        [Range(1, 90, ErrorMessage = "Enter a number of days from 1 to 90.")] public int BackupDays { get; set; } = AlertSettings.DefaultBackupDays;
         public List<AlertKind> Kinds { get; set; } = [];
     }
 
@@ -34,6 +35,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
     public string WebhookHost { get; private set; } = "";
     public bool HasPassword { get; private set; }
     public bool HasReceiver { get; private set; }
+    public LastBackup? LastBackup { get; private set; }
     public string? DeliveryProblem => watcher.DeliveryProblem;
 
     public async Task OnGetAsync(CancellationToken ct)
@@ -42,7 +44,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         Input = new()
         {
             WebhookFormat = settings.WebhookFormat, MailServer = settings.MailServer, MailPort = settings.MailPort, MailSecurity = settings.MailSecurity,
-            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, Kinds = [.. Enum.GetValues<AlertKind>().Except(settings.Muted)],
+            MailUser = settings.MailUser, MailFrom = settings.MailFrom, MailTo = settings.MailTo, BackupDays = settings.BackupDays, Kinds = [.. Enum.GetValues<AlertKind>().Except(settings.Muted)],
         };
     }
 
@@ -53,6 +55,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
         var before = settings.Snapshot();
         ReadWebhook(settings);
         ReadMail(settings);
+        settings.BackupDays = Input.BackupDays;
         settings.Muted = [.. Enum.GetValues<AlertKind>().Except(Input.Kinds)];
         if (!ModelState.IsValid)
             return Page(); // nothing was saved
@@ -139,6 +142,7 @@ public sealed class EditAlertsModel(GateDbContext db, SecretVault vault, Notifie
     private async Task<AlertSettings?> LoadAsync(CancellationToken ct)
     {
         Current = await db.Alerts.AsNoTracking().OrderByDescending(a => a.FirstSeen).ToListAsync(ct);
+        LastBackup = await db.LastBackup.AsNoTracking().SingleOrDefaultAsync(ct);
         var settings = await db.AlertSettings.SingleOrDefaultAsync(ct);
         (WebhookHost, HasPassword, HasReceiver) = (settings?.WebhookHost ?? "", settings?.ProtectedMailPassword is { Length: > 0 }, settings?.HasReceiver == true);
         return settings;

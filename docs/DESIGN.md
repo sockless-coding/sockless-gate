@@ -307,12 +307,14 @@ A worker (`Features/Alerts`) looks for problems every minute and sends a webhook
 | Errors | At least 20 in 10 minutes, and a quarter of what wasn't refused |
 | Blocked requests | At least 300 in 10 minutes, and 10 times as many as usual in the last 7 days |
 | Statistics stopped | Lasted 10 minutes |
+| Backups stopped | The last one is more than 2 days old (an Admin can change that), or there was none for as long |
 
 - **One message when it starts and one when it is solved.** It is solved when it stayed away for 10 minutes, so a problem that comes and goes is one problem. Open ones are in the database, so a restart doesn't repeat them. What can't be checked, such as routes while Traefik is down, stays as it was.
 - A message that reaches neither receiver is sent again every minute. When one of two gets it, it isn't repeated for the other; the page says what went wrong.
 - **Messages never contain visitors' addresses**, because they leave the server.
 - The address of a webhook is a secret, so it is encrypted, never shown, and left out of the log. A saved mail password is only sent to the server it was entered for, and never unencrypted.
 - Other slices report problems of their own on `Common/ProblemBoard`.
+- Gate can't see backup files. `backup.sh` writes the time and size of each finished backup to the table `LastBackup`, and `restore.sh` does so too, because the restored database only knows of earlier ones. If that fails, the backup still counts as made. Whether the file still exists isn't checked.
 - Gate can't report its own outage. `README.md` says so.
 - Email uses MailKit (MIT). .NET's own mail client can't use TLS from the start, and Microsoft advises against it.
 
@@ -442,7 +444,8 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **TrialMatch**: day, host, path, firewall rule, requests
 - **TrialPosition**: last CrowdSec alert read
 - **Alert**: what it is about, title, message, since when, when it was sent
-- **AlertSettings**: webhook (encrypted), mail server and login, which kinds
+- **AlertSettings**: webhook (encrypted), mail server and login, which kinds, days without a backup
+- **LastBackup**: when the last backup was made, and its size
 - **AuditEntry**: who changed what, when, before and after
 
 Generate one geo middleware per distinct policy, not per host, so identical policies share an instance. The country lookup is one shared middleware in the file provider (`geo-enrich@file`); the generated ones only block (`mode: block`) and always follow it.

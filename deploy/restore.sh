@@ -91,6 +91,14 @@ sql 'ALTER DATABASE gate_restored RENAME TO gate'
 # An existing database volume still has the password from before.
 docker compose exec -T db sh -c "psql -q -v ON_ERROR_STOP=1 -U gate -d gate -v pw=\"\$POSTGRES_PASSWORD\"" <<< "ALTER USER gate PASSWORD :'pw'" > /dev/null
 
+# The database only knows of backups before this one. What it holds now is in the file, so there is a backup of it.
+docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -v bytes="$(wc -c < "$file" | tr -d ' ')" -U gate -d gate > /dev/null <<'SQL'
+SELECT to_regclass('"LastBackup"') IS NOT NULL AS known \gset
+\if :known
+  INSERT INTO "LastBackup" ("Id", "At", "Bytes") VALUES (1, now(), :bytes) ON CONFLICT ("Id") DO UPDATE SET "At" = excluded."At", "Bytes" = excluded."Bytes";
+\endif
+SQL
+
 replace() { # service, directory, archive
   docker compose --progress quiet run --rm --no-deps -T --entrypoint sh "$1" -c "find $2 -mindepth 1 -delete && tar -C $2 -xf -" < "$work/$3"
 }

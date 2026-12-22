@@ -54,6 +54,14 @@ tar -C "$work" -czf "$work.tar.gz" about.txt checksums.txt database.dump gate-ke
 mv "$work.tar.gz" "$file"
 echo "Saved $file ($(du -h "$file" | cut -f1), $(sed -n 's/^hosts=//p' "$work/about.txt") hosts)"
 
+# Sockless Gate can't see the file, so it is told. It warns when this stops happening. An older version has no such table.
+docker compose exec -T db psql -q -v ON_ERROR_STOP=1 -v bytes="$(wc -c < "$file" | tr -d ' ')" -U gate -d gate > /dev/null <<'SQL' || echo "The backup is fine, but Sockless Gate could not be told about it, so it may warn about missing backups." >&2
+SELECT to_regclass('"LastBackup"') IS NOT NULL AS known \gset
+\if :known
+  INSERT INTO "LastBackup" ("Id", "At", "Bytes") VALUES (1, now(), :bytes) ON CONFLICT ("Id") DO UPDATE SET "At" = excluded."At", "Bytes" = excluded."Bytes";
+\endif
+SQL
+
 # Only files this script made, and never the one just written.
 find "$BACKUP_DIR" -maxdepth 1 -type f -name "$PREFIX-[0-9]*-[0-9]*.tar.gz" | sort -r | tail -n "+$((KEEP + 1))" | while IFS= read -r old; do
   rm -f -- "$old"

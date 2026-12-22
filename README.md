@@ -174,7 +174,7 @@ To change the page, edit `deploy/pages/maintenance.html`. It works at once, with
 
 ## Alerts
 
-Sockless Gate can tell you when something is wrong: a certificate that expires or doesn't arrive, Traefik or CrowdSec being down, a site with many errors, or an unusual number of blocked requests. You get one message when a problem has lasted for a while, and one when it is solved.
+Sockless Gate can tell you when something is wrong: a certificate that expires or doesn't arrive, Traefik or CrowdSec being down, a site with many errors, an unusual number of blocked requests, or backups that stop. You get one message when a problem has lasted for a while, and one when it is solved.
 
 1. In `.env`, add `COMPOSE_FILE=compose.yaml:compose.alerts.yaml`, with any other extra files in between. This gives Gate's container outgoing network access, which it doesn't have otherwise.
 2. If the receiver's certificate comes from a company CA, put the CA certificate (PEM) in `secrets/ca/`.
@@ -213,6 +213,7 @@ Both scripts are in `deploy/` and need only Docker and a shell.
   0 3 * * * /srv/sockless-gate/deploy/backup.sh
   ```
 
+- **If backups stop**, an alert says so when the last one is more than two days old. Under **Alerts** you can change the number of days, or turn it off if you back up in another way. Sockless Gate only knows that `backup.sh` finished, not whether the file or your copy of it still exists.
 - **A restore** works on this server or a new one. On a new one, get the same or a newer version from Git first; you don't need to fill in `.env`. If its LAN address is different, put that first: `GATE_ADDRESS=192.0.2.20 ./restore.sh ...`. It replaces everything, including users and passwords, and saves what was there as `before-restore-...`. Sites are down for about a minute.
 - **Not included:** the access log, CrowdSec's current bans, and the country database, which is downloaded again.
 
@@ -239,6 +240,7 @@ docker compose up -d
   Afterwards the admin page is at `https://<GATE_HOSTNAME>:8444`.
 - **The admin page's certificate** is now chosen under **Settings**. It stays with the issuer `le` until you change it. If you edited `traefik/dynamic/gate.yml`, take over the new `tls: {}` there. Then run `docker compose kill -s HUP traefik`.
 - **Trying Strict** needs the new files for Traefik and CrowdSec. Before you choose that level for a host, run `docker compose up -d` and then `docker compose kill -s HUP traefik`. Without them, Traefik doesn't serve the host.
+- **The alert for missing backups** starts with the first update that has it. It says that there is no backup yet until `backup.sh` has run once more.
 - **To stay on one release**, set `GATE_VERSION` in `.env`. Otherwise `docker compose pull` gets the newest image.
 - **To go back** to an older release, restore the backup you made before updating. An older version can't read a newer database.
 

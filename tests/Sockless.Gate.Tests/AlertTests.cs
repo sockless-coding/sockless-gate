@@ -78,7 +78,7 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
     private static Dictionary<string, string> Webhook(string url, string format = "Json") => new()
     {
         ["Input.WebhookFormat"] = format, ["Input.WebhookUrl"] = url, ["Input.MailPort"] = "587",
-        // Statistics are left out: there is no access log in these tests.
+        // Statistics and backups are left out: these tests have no access log and no backup.
         ["Input.Kinds[0]"] = "Certificates", ["Input.Kinds[1]"] = "Services", ["Input.Kinds[2]"] = "Errors", ["Input.Kinds[3]"] = "Blocked",
     };
 
@@ -235,6 +235,64 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
         Assert.Contains("has expired", NextMessage());
     }
 
+    private Task BackupAsync(DateTimeOffset at) => QueryAsync(async db =>
+    {
+        await db.LastBackup.ExecuteDeleteAsync(Ct);
+        db.LastBackup.Add(new() { At = at, Bytes = 5_000_000 });
+        return await db.SaveChangesAsync(Ct);
+    });
+
+    private async Task<HttpClient> BackupAdminAsync(string days = "2")
+    {
+        var admin = await _app.SignedInAsync(Role.Admin);
+        var saved = await admin.SubmitAsync("/alerts", new(Webhook($"{_neighbours.Url}/hook/s3cret")) { ["Input.Kinds[4]"] = "Backups", ["Input.BackupDays"] = days });
+        Assert.True(saved.StatusCode == HttpStatusCode.Redirect, await saved.TextAsync());
+        return admin;
+    }
+
+    [Fact]
+    public async Task Backups_that_stop_are_reported_until_there_is_a_new_one()
+    {
+        var admin = await BackupAdminAsync();
+        await BackupAsync(_now);
+        await PassAsync(0);
+        Assert.Contains("Last backup:", await admin.GetStringAsync("/alerts", Ct));
+        await PassAsync(49 * 60); // one night was missed, and the next one is running
+        Assert.Empty(_neighbours.Messages);
+        await PassAsync(2 * 60);
+        Assert.Contains("No backup since", NextMessage());
+        await PassAsync(24 * 60);
+        Assert.Empty(_neighbours.Messages);
+
+        await BackupAsync(_now);
+        await PassAsync(11);
+        Assert.Contains("Solved: No backup since", NextMessage());
+    }
+
+    [Fact]
+    public async Task An_installation_without_any_backup_gets_time_to_make_one()
+    {
+        var admin = await BackupAdminAsync();
+        await PassAsync(0);
+        await PassAsync(47 * 60);
+        Assert.Empty(_neighbours.Messages);
+        Assert.Contains("There is no backup yet", await admin.GetStringAsync("/alerts", Ct));
+        await PassAsync(60);
+        Assert.Contains("There is no backup yet", NextMessage());
+    }
+
+    [Fact]
+    public async Task Backups_can_be_expected_less_often()
+    {
+        var admin = await BackupAdminAsync("7");
+        await BackupAsync(_now);
+        await PassAsync(6 * 24 * 60);
+        Assert.Empty(_neighbours.Messages);
+        await PassAsync(2 * 24 * 60);
+        Assert.Contains("No backup since", NextMessage());
+        Assert.Contains("from 1 to 90", await (await admin.SubmitAsync("/alerts", new(Webhook("")) { ["Input.BackupDays"] = "0" })).TextAsync());
+    }
+
     [Fact]
     public async Task A_config_that_breaks_a_rule_is_reported()
     {
@@ -276,7 +334,7 @@ public sealed class AlertTests(PostgresFixture postgres) : IAsyncLifetime
 
         var saved = await QueryAsync(db => db.AlertSettings.AsNoTracking().SingleAsync(Ct));
         Assert.Equal("127.0.0.1", saved.WebhookHost); // an empty address keeps the saved one
-        Assert.Equal([AlertKind.Statistics], saved.Muted);
+        Assert.Equal([AlertKind.Statistics, AlertKind.Backups], saved.Muted);
         Assert.DoesNotContain("s3cret", saved.ProtectedWebhookUrl + saved.ProtectedMailPassword);
         foreach (var url in (string[])["/alerts", "/audit"])
             Assert.DoesNotContain("s3cret", await admin.GetStringAsync(url, Ct));

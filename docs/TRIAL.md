@@ -99,7 +99,7 @@ If only one site has a problem, you don't have to go back for all. Try the Stand
 
 - [ ] Look at **Overview** and **Blocked requests** daily at first. Refused requests from people you know are false alarms.
 - [ ] After a week or so, open **See what Strict would refuse** for each host that tries it. Make exceptions for normal use, then switch.
-- [ ] Run `backup.sh` every night with cron, and copy the files to another machine.
+- [ ] Run `backup.sh` every night with cron, and copy the files to another machine. The next day, **Alerts** shows the time of the last backup.
 - [ ] Keep NPM installed but stopped for a month. Its own certificates are not renewed while it is stopped, so going back gets harder after two to three months.
 - [ ] When every site has worked on HTTPS for a while, raise `stsSeconds` in `traefik/dynamic/middlewares.yml` to `31536000`. Browsers then refuse plain HTTP for a year, so do this last.
 - [ ] Remove NPM.

@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261222163612_StrictTrial";
+    public override string LastMigrationId => "20261222165244_LastBackup";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -176,6 +176,11 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
             {
                 b.Property<int>("Id")
                     .HasColumnType("integer");
+
+                b.Property<int>("BackupDays")
+                    .ValueGeneratedOnAdd()
+                    .HasColumnType("integer")
+                    .HasDefaultValue(2);
 
                 b.Property<string>("MailFrom")
                     .IsRequired()
@@ -572,6 +577,22 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                     .IsUnique();
 
                 b.ToTable("HostRoutes");
+            });
+
+        modelBuilder.Entity("Sockless.Gate.Domain.LastBackup", b =>
+            {
+                b.Property<int>("Id")
+                    .HasColumnType("integer");
+
+                b.Property<DateTimeOffset>("At")
+                    .HasColumnType("timestamp with time zone");
+
+                b.Property<long>("Bytes")
+                    .HasColumnType("bigint");
+
+                b.HasKey("Id");
+
+                b.ToTable("LastBackup");
             });
 
         modelBuilder.Entity("Sockless.Gate.Domain.LogPosition", b =>

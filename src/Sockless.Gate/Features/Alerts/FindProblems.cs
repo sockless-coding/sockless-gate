@@ -31,6 +31,9 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
     public const int MinBlocked = 300, TimesUsual = 10;
 
     public static readonly TimeSpan Window = TimeSpan.FromMinutes(10);
+
+    /// <summary>Backups don't start and end at exactly the same time every day.</summary>
+    public static readonly TimeSpan BackupSlack = TimeSpan.FromHours(2);
     private static readonly TimeSpan Usual = TimeSpan.FromDays(7), Outage = TimeSpan.FromMinutes(3);
 
     public async Task<Findings> LookAsync(DateTimeOffset now, CancellationToken ct)
@@ -45,12 +48,23 @@ public sealed class FindProblems(GateDbContext db, TraefikApi traefik, CrowdSecA
         if (board[ProblemBoard.Statistics] is { } statistics)
             found.Add(new("statistics", AlertKind.Statistics, "No new statistics", $"{statistics} Sites are not affected.", Window));
 
+        await CheckBackupAsync(now, found, ct);
         await CheckCrowdSecAsync(state, found, ct);
         await CheckRoutesAsync(state, found, unknown, ct);
         CheckUploaded(state, now, found);
         await CheckServedAsync(state, now, found, ct);
         await CheckTrafficAsync(state, now, found, ct);
         return new(found, unknown);
+    }
+
+    private async Task CheckBackupAsync(DateTimeOffset now, List<Problem> found, CancellationToken ct)
+    {
+        var days = await db.AlertSettings.Select(s => (int?)s.BackupDays).SingleOrDefaultAsync(ct) ?? AlertSettings.DefaultBackupDays;
+        const string advice = "Without one, hosts, certificates and keys can't be brought back. Run backup.sh on the server, and check that it still runs every night.";
+        if (await db.LastBackup.SingleOrDefaultAsync(ct) is not { } last)
+            found.Add(new("backup", AlertKind.Backups, "There is no backup yet", advice, TimeSpan.FromDays(days)));
+        else if (now - last.At > TimeSpan.FromDays(days) + BackupSlack)
+            found.Add(new("backup", AlertKind.Backups, $"No backup since {last.At.UtcDateTime:yyyy-MM-dd}", advice));
     }
 
     private async Task CheckCrowdSecAsync(RoutingState state, List<Problem> found, CancellationToken ct)
