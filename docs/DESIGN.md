@@ -63,6 +63,7 @@ src/Sockless.Gate/
     Settings/         general settings
     Statistics/       overview, blocked requests, collection from the access log
     Decisions/        list, add and lift bans
+    AddressLookup/    why an address was refused
     SignInServices/   services that visitors sign in to before a site
     FirewallRules/    rules of your own, handed to CrowdSec
     Issuers/          certificate issuers and DNS logins, handed to Traefik
@@ -141,6 +142,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 |---|---|---|---|
 | See hosts, status and statistics | yes | yes | yes |
 | See client IPs in blocked requests | no | yes | yes |
+| Look up why an address was refused | no | yes | yes |
 | See visited pages | no | yes | yes |
 | See what Strict would refuse | no | yes | yes |
 | Add, edit and remove hosts | no | yes | yes |
@@ -335,6 +337,16 @@ Gate has its own CrowdSec login (`gate`, password in `CROWDSEC_PASSWORD`). A bou
 - **Bans** (`/bans`, Operators and Admins): bans decided on this server, with reason and time left. The community blocklist is left out. Lifting a ban ends all bans of that address or range; Traefik follows within a minute. The audit log gets a shortened address, because it is kept for good.
 - An empty value would make CrowdSec delete every ban, so only a valid address or range is passed on.
 - **Rules:** the access log doesn't say which rule refused a request. A worker looks refused requests up in CrowdSec's alerts and matches them on address, host, method, path and time. Only the rule and the name of the field are stored. CrowdSec's own records also hold the matched content and the query string; those stay there.
+
+### Looking up an address
+
+`/blocked/address` answers "why was I blocked?" (`Features/AddressLookup`, Operators and Admins). It changes nothing itself and links to the pages that do.
+
+- **Bans** come from CrowdSec: of the address, of a range around it, and from the community blocklist, which `/bans` leaves out. CrowdSec returns the whole list the address is on (about 4 MB and half a second for 25,000 addresses, measured with 1.8.3), so Gate picks the matching ones. It also returns bans that were just lifted; those are recognised by their time.
+- **Refused requests** are the stored ones of the last 14 days, grouped by host, reason and rule. For IPv6 the whole /64 counts, because a visitor's address changes within it.
+- **Each site now** is worked out from the settings (`SiteAccess`) and has to agree with `TraefikConfigGenerator`.
+  - Only Traefik has the country database. Gate knows the country from a refused request or a ban, and otherwise says that it isn't certain. The same goes for local addresses, because only `middlewares.yml` says which ones are the LAN.
+- Served requests and backend errors are not stored with an address, so there is nothing to find about them.
 
 ### Limits per visitor
 

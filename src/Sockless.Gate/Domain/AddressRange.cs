@@ -27,6 +27,15 @@ public static class AddressRange
     /// <summary>The same for a ban. Local addresses are refused, because a ban would lock out your own devices.</summary>
     public static string? BanProblem(string entry) => Problem(entry, "is on the local network. Banning it would lock out your own devices.");
 
+    /// <summary>On a private network. Geo policies always let these in.</summary>
+    public static bool IsLocal(IPAddress address) => Array.Exists(Local, l => l.Contains(address));
+
+    /// <summary>
+    /// What belongs to the same visitor. An IPv6 connection has a whole /64 and changes its address within it all the time.
+    /// </summary>
+    public static IPNetwork VisitorOf(IPAddress address) =>
+        address.AddressFamily == AddressFamily.InterNetwork ? new(address, 32) : IPNetwork.Parse(Parse($"{address}/64")[0]);
+
     private static string? Problem(string entry, string whenLocal)
     {
         if (!TryRead(entry, out var range) || range.ToString() != entry)

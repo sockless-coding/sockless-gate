@@ -19,6 +19,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Limits per visitor, for a host or one path such as a sign-in page
 - A maintenance page for visitors from outside, while the LAN still reaches the site. It comes from a new container, `pages`
 - Sign-in before a site, through a service such as Authelia or Authentik
+- Looking up an address: its bans, what was refused lately and why, and which sites let it in now
 - Temporary changes that end by themselves: another access policy or maintenance for a host, and an address that gets in through a geo policy
 - Undoing a change to a host, access policy, sign-in service or firewall rule from the audit log
 - Alerts by webhook or email, and a page that shows what is wrong now

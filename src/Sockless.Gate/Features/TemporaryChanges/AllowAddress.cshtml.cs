@@ -26,7 +26,12 @@ public sealed class AllowAddressModel(GateDbContext db, RoutingChange routing) :
     public List<TemporaryRange> Current { get; private set; } = [];
     public List<string> Hosts { get; private set; } = [];
 
-    public async Task<IActionResult> OnGetAsync(CancellationToken ct) => await LoadAsync(ct) ? Page() : NotFound();
+    /// <param name="address">Filled in when someone looked up an address.</param>
+    public async Task<IActionResult> OnGetAsync(string? address, CancellationToken ct)
+    {
+        Input.TemporaryRanges = address ?? "";
+        return await LoadAsync(ct) ? Page() : NotFound();
+    }
 
     public async Task<IActionResult> OnPostAsync(CancellationToken ct)
     {

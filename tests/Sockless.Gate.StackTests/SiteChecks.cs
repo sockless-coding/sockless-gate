@@ -324,13 +324,22 @@ public sealed class BanChecks(Stack stack)
         Assert.Equal(429, await stack.VisitAsync("attacker", "https://ready.example.com/"));
         Assert.Equal(200, await stack.VisitAsync("american", "https://target.example.com/"));
 
+        // The visitor asks why. The address is the one it really has.
+        var address = (await stack.ComposeAsync("exec", "-T", "attacker", "hostname", "-i")).Split(' ', '\n').First(a => a.StartsWith("12.0.0."));
+        await Stack.EventuallyAsync("the lookup knows why", async () =>
+        {
+            var lookup = (await admin.GateAsync($"/blocked/address?address={address}")).Text;
+            return lookup.Contains("is banned from every site") && lookup.Contains("vpatch-env-access") && lookup.Contains("United States");
+        });
+
         var bans = await admin.GateAsync("/bans");
         Assert.Contains("12.0.0.", Assert.Single(bans.All("tbody tr")).TextContent);
         Assert.Contains("was lifted", (await admin.SubmitAsync(bans, "Lift ban")).Text);
         await Stack.EventuallyAsync("the attacker gets in again", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 200, limit);
 
-        // The same by hand, with the address it really has.
-        var address = (await stack.ComposeAsync("exec", "-T", "attacker", "hostname", "-i")).Split(' ', '\n').First(a => a.StartsWith("12.0.0."));
+        Assert.Contains("is not banned", (await admin.GateAsync($"/blocked/address?address={address}")).Text);
+
+        // The same by hand.
         var added = await admin.SubmitAsync($"{Stack.GateUrl}/bans/new", "Ban address", new() { ["Input.Address"] = address, ["Input.Reason"] = "Check by hand" });
         Assert.Contains("Check by hand", Assert.Single(added.All("tbody tr")).TextContent);
         await Stack.EventuallyAsync("the address is banned", async () => await stack.VisitAsync("attacker", "https://target.example.com/") == 429, limit);

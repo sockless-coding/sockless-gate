@@ -1,0 +1,146 @@
+@page "/blocked/address"
+@model LookUpAddressModel
+@using Sockless.Gate.Features.AddressLookup
+@{ ViewData["Title"] = "Look up an address"; ViewData["Section"] = "Overview"; }
+<p class="breadcrumbs"><a href="/overview">Overview</a> / <a href="/blocked">Blocked requests</a> / Look up an address</p>
+<div class="page-header"><div><h1>Look up an address</h1><p>Why a visitor was refused, and what each site does with them now. Times are in UTC.</p></div></div>
+<form method="get" class="form">
+    <section class="card">
+        <div class="field">
+            <label asp-for="Address">The visitor's IP address</label>
+            <input asp-for="Address" name="address" type="text" placeholder="203.0.113.7" autocapitalize="off" spellcheck="false">
+            <p class="hint">Visitors can find theirs by searching the web for "what is my IP address". It has to be the one they had when they were refused.</p>
+            <field-error for="Address" />
+        </div>
+        <div class="actions"><button class="btn primary" type="submit">Look up</button></div>
+    </section>
+</form>
+@if (Model.Visitor is not null)
+{
+    <h2>Bans</h2>
+    @if (Model.CrowdSecDown)
+    {
+        <p class="callout warning">CrowdSec can't be reached, so bans can't be shown. Traefik keeps the bans it already knows.</p>
+    }
+    else if (Model.Bans is null)
+    {
+        <p class="callout warning">@(Model.IsConfigured ? "CrowdSec didn't tell which bans there are, so they can't be shown." : "Sockless Gate has no CrowdSec login yet, so bans can't be shown. Set CROWDSEC_PASSWORD in .env and start the stack again.")</p>
+    }
+    else if (Model.Bans.Count == 0)
+    {
+        <p class="callout success">@Model.Visitor is not banned.</p>
+    }
+    else
+    {
+        <p class="callout danger">@Model.Visitor is banned from every site with the firewall on.</p>
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Address</th><th>Reason</th><th>Since</th><th>Ends in</th><th class="row-actions">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var ban in Model.Bans)
+                {
+                    var reason = ban.Description;
+                    <tr>
+                        <td class="mono nowrap">@ban.Value</td>
+                        <td>@if (reason != "") { @reason }<div class="mono secondary">@ban.Reason</div>@if (ban.FromList) { <div class="small secondary">From a blocklist, not decided on this server. If you lift it, it can come back with the next update of the list.</div> }</td>
+                        <td class="mono">@ban.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
+                        <td>@ban.TimeLeft</td>
+                        <td class="row-actions">
+                            <form method="post" action="/bans?handler=Lift" asp-antiforgery="true">
+                                <input type="hidden" name="scope" value="@ban.Scope">
+                                <input type="hidden" name="value" value="@ban.Value">
+                                <button class="btn" type="submit" aria-label="Lift the ban of @ban.Value">Lift ban</button>
+                            </form>
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+
+    <h2>Refused in the last 14 days</h2>
+    @if (Model.Refusals.Count == 0)
+    {
+        <div class="card empty">
+            <svg class="icon" aria-hidden="true"><use href="/icons.svg#shield-check"/></svg>
+            <p>No blocked requests from @Model.Range</p><p>If the visitor saw an error, it came from the site itself or from its maintenance page. Or they had another address then.</p>
+        </div>
+    }
+    else
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Host</th><th>Reason</th><th class="number">Requests</th><th>Last</th><th class="row-actions">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var refusal in Model.Refusals)
+                {
+                    var last = refusal.Last;
+                    <tr>
+                        <td><a href="/hosts/@last.HostId">@refusal.Host</a></td>
+                        <td>@last.Outcome.Label()<div class="small secondary">@(last.Rule ?? LookUpAddressModel.Explain(last.Outcome))</div></td>
+                        <td class="number mono">@refusal.Count</td>
+                        <td><span class="mono nowrap">@last.At.UtcDateTime.ToString("yyyy-MM-dd HH:mm:ss")</span><div class="mono small secondary">@last.Method @last.Path</div></td>
+                        <td class="row-actions">
+                            @if (last.Outcome == Outcome.Firewall && User.Can(Capabilities.ManageFirewallRules) && RuleException.FromText(last.Rule).Count > 0)
+                            {
+                                <a class="btn" href="/hosts/@last.HostId/exceptions?request=@last.Id" aria-label="Allow this on @refusal.Host">Allow this…</a>
+                            }
+                            else if (last.Outcome == Outcome.RateLimited && User.Can(Capabilities.ManageHosts))
+                            {
+                                <a class="btn" href="/hosts/@last.HostId" aria-label="See the limits of @refusal.Host">See limits</a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+    }
+    <p class="secondary small">
+        @if (Model.HasMore) { <text>Only the last @LookUpAddressModel.MaxRequests requests are counted. </text> }
+        @if (Model.Range.Contains('/')) { <text>Includes all of @Model.Range, because an IPv6 connection keeps changing its address within that range. </text> }
+        New requests appear within about 10 seconds. During an attack, not every refused request is stored.
+    </p>
+
+    <h2>Each site now</h2>
+    <p>@(Model.Country == "" ? "The country of this address isn't known here, because no refused request or ban tells it." : $"Country: {CountryCodes.Name(Model.Country)}, according to refused requests or bans.")</p>
+    @if (Model.Sites.Count == 0)
+    {
+        <p class="callout">No site is turned on.</p>
+    }
+    else
+    {
+        <div class="table-card">
+            <table>
+                <thead><tr><th>Site</th><th>Now</th><th>Why</th><th class="row-actions">Actions</th></tr></thead>
+                <tbody>
+                @foreach (var site in Model.Sites)
+                {
+                    <tr>
+                        <td><a href="/hosts/@site.Host.Id">@site.Host.Name</a>@if (site.Path is not null) { <div class="mono small">@site.Path</div> }</td>
+                        <td>@switch (site.Verdict)
+                            {
+                                case Verdict.Refused: <span class="badge danger">Refused</span> break;
+                                case Verdict.Depends: <span class="badge warning">Not certain</span> break;
+                                default: <span class="badge success">Gets in</span> break;
+                            }</td>
+                        <td>@foreach (var reason in site.Reasons) { <div>@reason</div> }</td>
+                        <td class="row-actions">
+                            @if (site.CountryPolicy is { } policy && User.Can(Capabilities.ManagePolicies))
+                            {
+                                <a class="btn" href="/policies/@policy.Id/temporary?address=@Uri.EscapeDataString(Model.Range)" aria-label="Let this address in through @policy.Name for a while">Let in for a while…</a>
+                            }
+                            else if (site.HostStops && User.Can(Capabilities.ManageHosts))
+                            {
+                                <a class="btn" href="/hosts/@site.Host.Id/temporary" aria-label="Change @site.Host.Name for a while">Change for a while…</a>
+                            }
+                        </td>
+                    </tr>
+                }
+                </tbody>
+            </table>
+        </div>
+        <p class="secondary small">From the settings alone. A site that lets the address in can still refuse single requests, through the firewall, a limit or its own sign-in. Sites that are turned off are not listed.</p>
+    }
+}

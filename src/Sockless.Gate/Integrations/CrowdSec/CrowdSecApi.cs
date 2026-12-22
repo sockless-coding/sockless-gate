@@ -9,10 +9,6 @@ using Sockless.Gate.Domain;
 
 namespace Sockless.Gate.Integrations.CrowdSec;
 
-/// <param name="Scope">"Ip" or "Range".</param>
-/// <param name="Value">The address or range.</param>
-public sealed record Ban(string Scope, string Value, string Reason, string Country, DateTimeOffset Since, DateTimeOffset Until);
-
 /// <summary>A request the firewall refused, as CrowdSec recorded it. Never contains the query string or matched content.</summary>
 public sealed record FirewallMatch(DateTimeOffset At, string ClientIp, string Hostname, string Method, string Path, string Rule);
 
@@ -47,15 +43,24 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
     }
 
     /// <summary>Bans decided here. The community blocklist, with thousands of addresses, is left out.</summary>
-    public async Task<List<Ban>?> GetBansAsync(CancellationToken ct)
-    {
-        if (await GetAlertsAsync("has_active_decision=true&include_capi=false&limit=500", ct) is not { } alerts)
-            return null;
+    public async Task<List<Ban>?> GetBansAsync(CancellationToken ct) =>
+        await GetAlertsAsync("has_active_decision=true&include_capi=false&limit=500", ct) is { } alerts ? BansIn(alerts) : null;
 
+    /// <summary>
+    /// Every ban that covers this address, also of a range around it or from a blocklist. CrowdSec answers with the whole
+    /// list the address is on, and with bans that were lifted, so both are left out here.
+    /// </summary>
+    public async Task<List<Ban>?> GetBansOfAsync(IPAddress address, CancellationToken ct) =>
+        await GetAlertsAsync($"has_active_decision=true&include_capi=true&limit=50&ip={Uri.EscapeDataString(address.ToString())}", ct) is { } alerts
+            ? BansIn(alerts).FindAll(ban => ban.Covers(address)) : null;
+
+    private static List<Ban> BansIn(List<Alert> alerts)
+    {
         var now = DateTimeOffset.UtcNow;
         return [.. alerts
             .SelectMany(alert => (alert.Decisions ?? []).Where(d => d.Type == "ban")
-                .Select(d => new Ban(d.Scope ?? "", d.Value ?? "", d.Scenario ?? alert.Scenario ?? "", alert.Source?.Cn ?? "", alert.CreatedAt, now + ParseDuration(d.Duration))))
+                .Select(d => new Ban(d.Scope ?? "", d.Value ?? "", d.Scenario ?? alert.Scenario ?? "", alert.Source?.Cn ?? "", alert.CreatedAt, now + ParseDuration(d.Duration),
+                    d.Origin is "CAPI" or "lists")))
             .Where(ban => ban.Until > now && ban.Value != "")
             // An address can be banned more than once. It is free when the last ban ends.
             .GroupBy(ban => (ban.Scope, ban.Value)).Select(g => g.MaxBy(ban => ban.Until)!)
@@ -241,7 +246,7 @@ public sealed partial class CrowdSecApi(HttpClient http, CrowdSecToken token, IO
     private sealed record Alert(
         long Id, string? Kind, string? Scenario, string? Message, DateTimeOffset CreatedAt, DateTimeOffset StartAt, AlertSource? Source, List<Decision>? Decisions, List<AlertEvent>? Events, List<Meta>? Meta);
     private sealed record AlertSource(string? Ip, string? Cn);
-    private sealed record Decision(string? Type, string? Scope, string? Value, string? Scenario, string? Duration);
+    private sealed record Decision(string? Type, string? Scope, string? Value, string? Scenario, string? Duration, string? Origin);
     private sealed record AlertEvent(List<Meta>? Meta);
     private sealed record Meta(string? Key, string? Value);
 

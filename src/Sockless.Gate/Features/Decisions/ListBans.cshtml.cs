@@ -12,22 +12,6 @@ namespace Sockless.Gate.Features.Decisions;
 [Authorize(Capabilities.ManageBans)]
 public sealed class ListBansModel(CrowdSecApi crowdSec, GateDbContext db) : PageModel
 {
-    private static readonly Dictionary<string, string> Reasons = new()
-    {
-        ["crowdsecurity/appsec-vpatch"] = "Tried several known exploits",
-        ["crowdsecurity/http-path-traversal-probing"] = "Path traversal attempts",
-        ["crowdsecurity/http-xss-probbing"] = "Cross-site scripting attempts", // CrowdSec's spelling
-        ["crowdsecurity/http-sqli-probbing-detection"] = "SQL injection attempts",
-        ["crowdsecurity/http-probing"] = "Scanned for pages that don't exist",
-        ["crowdsecurity/http-crawl-non_statics"] = "Crawled too fast",
-        ["crowdsecurity/http-sensitive-files"] = "Looked for sensitive files",
-        ["crowdsecurity/http-bad-user-agent"] = "Known attack tool",
-        ["crowdsecurity/http-admin-interface-probing"] = "Looked for admin pages",
-        ["crowdsecurity/http-generic-bf"] = "Many failed sign-ins",
-        ["LePresidente/http-generic-401-bf"] = "Many failed sign-ins",
-        ["LePresidente/http-generic-403-bf"] = "Many refused requests",
-    };
-
     /// <summary>Null when CrowdSec can't be reached.</summary>
     public List<Ban>? Bans { get; private set; }
     public bool IsConfigured => crowdSec.IsConfigured;
@@ -52,14 +36,6 @@ public sealed class ListBansModel(CrowdSecApi crowdSec, GateDbContext db) : Page
         ModelState.AddModelError("", "The ban could not be lifted, because CrowdSec could not be reached.");
         Bans = await crowdSec.GetBansAsync(ct);
         return Page();
-    }
-
-    public static string Describe(string reason) => Reasons.GetValueOrDefault(reason, "");
-
-    public static string TimeLeft(DateTimeOffset until)
-    {
-        var left = until - DateTimeOffset.UtcNow;
-        return left.TotalDays >= 2 ? $"{(int)left.TotalDays} days" : left.TotalHours >= 2 ? $"{(int)left.TotalHours} hours" : $"{Math.Max(1, (int)left.TotalMinutes)} min";
     }
 
     private static bool IsValid(string? scope, string? value) => scope switch

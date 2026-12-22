@@ -5,6 +5,7 @@
 <div class="page-header">
     <div><h1>Bans</h1><p>Visitors CrowdSec keeps out of every site with the firewall on. Times are in UTC.</p></div>
     <div class="actions">
+        <a class="btn" href="/blocked/address">Look up an address</a>
         <a class="btn" href="/blocked?reason=Banned">Their blocked requests</a>
         @if (Model.IsConfigured) { <a class="btn" href="/bans/new"><svg class="icon" aria-hidden="true"><use href="/icons.svg#plus"/></svg>Ban an address</a> }
     </div>
@@ -33,13 +34,13 @@ else
             <tbody>
             @foreach (var ban in Model.Bans)
             {
-                var reason = ListBansModel.Describe(ban.Reason);
+                var reason = ban.Description;
                 <tr>
                     <td class="mono nowrap">@ban.Value</td>
                     <td>@(ban.Country == "" ? "Unknown" : CountryCodes.Name(ban.Country))</td>
                     <td>@if (reason != "") { @reason }<div class="mono secondary">@ban.Reason</div></td>
                     <td class="mono">@ban.Since.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td>
-                    <td>@ListBansModel.TimeLeft(ban.Until)</td>
+                    <td>@ban.TimeLeft</td>
                     <td class="row-actions">
                         <form method="post" asp-page-handler="Lift">
                             <input type="hidden" name="scope" value="@ban.Scope">

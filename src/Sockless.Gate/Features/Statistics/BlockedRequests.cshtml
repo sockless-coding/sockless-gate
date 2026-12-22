@@ -3,7 +3,9 @@
 @using Sockless.Gate.Features.Statistics
 @{ ViewData["Title"] = "Blocked requests"; ViewData["Section"] = "Overview"; }
 <p class="breadcrumbs"><a href="/overview">Overview</a> / Blocked requests</p>
-<div class="page-header"><div><h1>Blocked requests</h1><p>Refused in the last @CollectStatistics.BlockedRetention.Days days, newest first. Times are in UTC.</p></div></div>
+<div class="page-header"><div><h1>Blocked requests</h1><p>Refused in the last @CollectStatistics.BlockedRetention.Days days, newest first. Times are in UTC.</p></div>
+    @if (Model.ShowAddresses) { <div class="actions"><a class="btn" href="/blocked/address">Look up an address</a></div> }
+</div>
 <form method="get" class="filters">
     <div class="field">
         <label for="hostId">Host</label>
@@ -51,7 +53,7 @@ else
                             <a class="small" href="/hosts/@row.HostId/exceptions?request=@row.Id">Allow this on @row.Host…</a>
                         } }</td>
                     <td>@StatisticsQuery.CountryName(row.Country)</td>
-                    @if (Model.ShowAddresses) { <td class="nowrap"><span class="mono">@row.ClientIp</span>@if (User.Can(Capabilities.ManageBans) && row.Outcome != Outcome.Banned && row.ClientIp is { Length: > 0 } ip && AddressRange.Parse(ip) is [var range] && AddressRange.BanProblem(range) is null) { <div><a class="small" href="/bans/new?address=@Uri.EscapeDataString(ip)" aria-label="Ban @row.ClientIp">Ban…</a></div> }</td> }
+                    @if (Model.ShowAddresses) { <td class="nowrap"><a class="mono" href="/blocked/address?address=@Uri.EscapeDataString(row.ClientIp ?? "")">@row.ClientIp</a>@if (User.Can(Capabilities.ManageBans) && row.Outcome != Outcome.Banned && row.ClientIp is { Length: > 0 } ip && AddressRange.Parse(ip) is [var range] && AddressRange.BanProblem(range) is null) { <div><a class="small" href="/bans/new?address=@Uri.EscapeDataString(ip)" aria-label="Ban @row.ClientIp">Ban…</a></div> }</td> }
                     <td class="mono">@row.Method @row.Path</td>
                 </tr>
             }
