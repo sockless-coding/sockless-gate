@@ -43,7 +43,18 @@ jobs:
         run: dotnet test --project tests/Sockless.Gate.StackTests
       - name: Show the stack's log
         if: failure()
-        run: tail -n 500 .local/stack-checks.log || true
+        # The last lines of each container. The end of the whole file can be from a single one.
+        run: |
+          awk -v keep=200 '
+            { name = $1; if (!(name in count)) names[++n] = name; lines[name, count[name]++ % keep] = $0 }
+            END {
+              for (i = 1; i <= n; i++) {
+                name = names[i]; total = count[name]
+                print "::group::" name " (" total " lines)"
+                for (j = (total > keep ? total - keep : 0); j < total; j++) print lines[name, j % keep]
+                print "::endgroup::"
+              }
+            }' .local/stack-checks.log || true
 
   publish:
     needs: test
