@@ -256,7 +256,7 @@ docker compose up -d
 ```
 
 - **The checkout** brings the matching Traefik and CrowdSec files. Git keeps your own edits, and stops if a release changed the same file.
-- **Your `traefik/traefik.yml`** isn't touched. For visited pages and referring sites in the statistics, an installation from before they were added needs two more lines under `accessLog`, `fields`, `headers`, `names`, as in `traefik.example.yml`: `Sec-Fetch-Dest: keep` and `Referer: keep`. Then run `docker compose restart traefik`.
+- **Your `traefik/traefik.yml`** isn't touched. For visited pages, referring sites and browsers in the statistics, an installation from before they were added needs up to three more lines under `accessLog`, `fields`, `headers`, `names`, as in `traefik.example.yml`: `Sec-Fetch-Dest: keep`, `Referer: keep` and `User-Agent: keep`. Then run `docker compose restart traefik`.
 - **Maintenance pages** come from a new container, `pages`, which `docker compose up -d` starts. Then run `docker compose kill -s HUP traefik`, so that Traefik reads its changed files.
 - **The admin page moved to its own port.** An installation from before that needs three changes, before `docker compose pull`:
   1. In `.env`, add `GATE_ADDRESS=` with this server's LAN address.

@@ -105,6 +105,11 @@ public sealed class CollectStatistics(
                     AddVisit(line, VisitKind.Page, view.Page, now, visits);
                     if (view.Referrer is { } referrer)
                         AddVisit(line, VisitKind.Referrer, referrer, now, visits);
+                    if (view.Browser is { } browser)
+                    {
+                        AddVisit(line, VisitKind.Browser, browser.Name, now, visits);
+                        AddVisit(line, VisitKind.System, browser.System, now, visits);
+                    }
                 }
             }
 

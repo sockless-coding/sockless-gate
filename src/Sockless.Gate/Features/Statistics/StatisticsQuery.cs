@@ -135,8 +135,14 @@ public sealed class StatisticsQuery(GateDbContext db, StatisticsPeriod period, D
                 .OrderByDescending(r => r.Count).ThenBy(r => r.Host).ThenBy(r => r.Name).Take(15).ToListAsync(ct))
             .Select(r => new NamedCount(hostId is null ? $"{r.Host}: {r.Name}" : r.Name, r.Count))];
 
-    public async Task<List<NamedCount>> ReferrersAsync(CancellationToken ct) =>
-        [.. (await Visits(VisitKind.Referrer).Where(v => db.Hosts.Any(h => h.Id == v.HostId))
+    public Task<List<NamedCount>> ReferrersAsync(CancellationToken ct) => ViewsByNameAsync(VisitKind.Referrer, ct);
+
+    public Task<List<NamedCount>> BrowsersAsync(CancellationToken ct) => ViewsByNameAsync(VisitKind.Browser, ct);
+
+    public Task<List<NamedCount>> SystemsAsync(CancellationToken ct) => ViewsByNameAsync(VisitKind.System, ct);
+
+    private async Task<List<NamedCount>> ViewsByNameAsync(VisitKind kind, CancellationToken ct) =>
+        [.. (await Visits(kind).Where(v => db.Hosts.Any(h => h.Id == v.HostId))
                 .GroupBy(v => v.Name).Select(g => new { g.Key, Count = g.Sum(v => v.Views) })
                 .OrderByDescending(r => r.Count).ThenBy(r => r.Key).Take(15).ToListAsync(ct))
             .Select(r => new NamedCount(r.Key == "" ? "Direct or unknown" : r.Key, r.Count))];

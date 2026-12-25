@@ -99,13 +99,16 @@ JOIN (VALUES (0, 'minute', interval '48 hours'), (1, 'hour', interval '31 days')
     ON s.at >= now() - b.kept AND (b.size > 0 OR s.length < interval '1 hour')
 GROUP BY b.size, date_trunc(b.unit, s.at), s.host, s.outcome, s.country;
 
--- Page views are a small part of what was served. Kind numbers are those of the enum VisitKind: 0 Page, 1 Referrer.
+-- Page views are a small part of what was served. Kind numbers are those of the enum VisitKind: 0 Page, 1 Referrer, 2 Browser,
+-- 3 System.
 CREATE TEMP TABLE sample_visit ON COMMIT DROP AS
 SELECT s.at, s.length, s.host, n.kind, n.name, sum(floor(s.requests * 0.06 * n.share + random()))::bigint AS views
 FROM sample s CROSS JOIN (VALUES
     (0, '/', 0.40), (0, '/login', 0.16), (0, '/docs/getting-started', 0.14), (0, '/docs/backup', 0.09), (0, '/search', 0.08),
     (0, '/settings/profile', 0.06), (0, '/about', 0.04), (0, '/docs/release-notes', 0.03),
-    (1, '', 0.22), (1, 'search.example.net', 0.14), (1, 'forum.example.org', 0.05), (1, 'news.example.com', 0.03), (1, 'chat.example.org', 0.02)) AS n (kind, name, share)
+    (1, '', 0.22), (1, 'search.example.net', 0.14), (1, 'forum.example.org', 0.05), (1, 'news.example.com', 0.03), (1, 'chat.example.org', 0.02),
+    (2, 'Chrome', 0.44), (2, 'Safari', 0.22), (2, 'Edge', 0.13), (2, 'Firefox', 0.13), (2, 'Samsung Internet', 0.04), (2, 'Opera', 0.02), (2, 'Other', 0.02),
+    (3, 'Windows', 0.42), (3, 'iOS', 0.20), (3, 'Android', 0.20), (3, 'macOS', 0.11), (3, 'Linux', 0.06), (3, 'Other', 0.01)) AS n (kind, name, share)
 WHERE s.outcome = 0
 GROUP BY s.at, s.length, s.host, n.kind, n.name;
 

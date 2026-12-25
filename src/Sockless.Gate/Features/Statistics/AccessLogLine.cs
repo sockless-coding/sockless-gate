@@ -10,7 +10,8 @@ public sealed record RouterInfo(Guid HostId, AccessKind Access, bool Limited = f
 
 /// <param name="Page">The path, with parts that look like a secret replaced.</param>
 /// <param name="Referrer">The site the visitor came from, empty when unknown, or null when it was this same site.</param>
-public sealed record PageView(string Page, string? Referrer);
+/// <param name="Browser">Null when unknown.</param>
+public sealed record PageView(string Page, string? Referrer, Browser? Browser);
 
 /// <summary>
 /// One line of Traefik's JSON access log, reduced to what statistics need. Everything in it can come from a visitor,
@@ -90,7 +91,7 @@ public sealed record AccessLogLine(
     /// </summary>
     private static PageView? ViewOf(JsonElement line, long status) =>
         status is (>= 200 and < 300) or 304 && Text(line, "RequestMethod") == "GET" && Text(line, "request_Sec-Fetch-Dest") == "document"
-            ? new(WithoutSecrets(PathOf(line)), ReferrerOf(line)) : null;
+            ? new(WithoutSecrets(PathOf(line)), ReferrerOf(line), Browser.From(Text(line, "request_User-Agent"))) : null;
 
     /// <summary>Only the name of the site, because the rest of the address can contain anything.</summary>
     private static string? ReferrerOf(JsonElement line)

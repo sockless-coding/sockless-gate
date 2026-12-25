@@ -67,9 +67,13 @@ public enum VisitKind
 
     /// <summary>The site a visitor came from. Empty when the browser didn't say.</summary>
     Referrer = 1,
+    Browser = 2,
+
+    /// <summary>The operating system.</summary>
+    System = 3,
 }
 
-/// <summary>Page views for one period, host, and page or referring site.</summary>
+/// <summary>Page views for one period, host, and page, referring site, browser or system.</summary>
 public sealed class VisitBucket
 {
     public BucketSize Size { get; init; }

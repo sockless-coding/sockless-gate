@@ -93,6 +93,8 @@ else
             <partial name="_Ranking" model='new Ranking("Most visited pages", "Page", "No page views recorded.", pages, "Views")' />
         }
         <partial name="_Ranking" model='new Ranking("Where visitors came from", "Site", "No visits from elsewhere recorded.", Model.Referrers, "Views")' />
+        <partial name="_Ranking" model='new Ranking("Browsers", "Browser", "No browsers recorded.", Model.Browsers, "Views")' />
+        <partial name="_Ranking" model='new Ranking("Operating systems", "System", "No operating systems recorded.", Model.Systems, "Views")' />
         <partial name="_Ranking" model='new Ranking("Blocked by", "Reason", "Nothing was blocked.", Model.Reasons)' />
         <partial name="_Ranking" model='new Ranking("Blocked countries", "Country", "No blocked requests with a known country.", Model.BlockedCountries)' />
         @if (Model.Addresses is { } addresses)
@@ -103,8 +105,9 @@ else
     </div>
     <p class="secondary small">
         Page views are pages opened in a browser, without images, scripts and refused requests. Moving around within a site doesn't count as coming from somewhere.
+        Browsers and systems are what the browser says it is: some look like Chrome, and iPads usually look like Macs.
         @if (Model.Pages is not null) { <text>Parts of an address that look like a key are shown as "…".</text> }
-        @if (Model.Referrers.Count == 0) { <text>If page views stay empty after an update, Traefik's log settings need two more lines: see "Update" in Sockless Gate's README.</text> }
+        @if (Model.Referrers.Count == 0 || Model.Browsers.Count == 0) { <text>If page views or browsers stay empty after an update, Traefik's log settings need more lines: see "Update" in Sockless Gate's README.</text> }
     </p>
     <p class="secondary small">
         Response times are estimates. "Banned address" also counts visitors refused because CrowdSec was down.
