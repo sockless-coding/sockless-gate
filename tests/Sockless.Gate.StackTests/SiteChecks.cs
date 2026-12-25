@@ -195,15 +195,17 @@ public sealed class StatisticsChecks(Stack stack)
         var host = await admin.AddHostAsync("visits.example.com");
         await Stack.EventuallyAsync("the site is served", async () => await admin.StatusAsync("https://visits.example.com/") == 200);
         Assert.Equal(200, await admin.StatusAsync("https://visits.example.com/handbook?key=s3cret",
-            ("Sec-Fetch-Dest", "document"), ("Referer", "https://search.example.net/?q=s3cret")));
+            ("Sec-Fetch-Dest", "document"), ("Referer", "https://search.example.net/?q=s3cret"),
+            ("User-Agent", "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0")));
         Assert.Equal(200, await admin.StatusAsync("https://visits.example.com/picture", ("Sec-Fetch-Dest", "image")));
 
         await Stack.EventuallyAsync("the overview shows the page view", async () =>
         {
-            var page = (await admin.GateAsync(host.Replace("/hosts/", "/overview/"))).Text;
+            var overview = await admin.GateAsync(host.Replace("/hosts/", "/overview/"));
+            var (page, cells) = (overview.Text, overview.All("td").Select(cell => cell.TextContent.Trim()).ToList());
             Assert.DoesNotContain("/picture", page);
             Assert.DoesNotContain("s3cret", page);
-            return page.Contains("/handbook") && page.Contains("search.example.net");
+            return page.Contains("/handbook") && page.Contains("search.example.net") && cells.Contains("Firefox") && cells.Contains("Linux");
         });
     }
 }

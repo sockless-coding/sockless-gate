@@ -284,19 +284,20 @@ A host with the WAF on either blocks visitors or keeps serving without inspectio
 4. Blocked requests are also stored one by one, at most 100 per host and minute, so an attack can't fill the database. The totals count all of them.
 5. Pages read the totals, never the log. The tables have no foreign keys to hosts, so statistics can't hold up a routing change.
 
-**Page views** (`Visits`) are counted in the same way, per page and per referring site.
+**Page views** (`Visits`) are counted in the same way, per page, referring site, browser and operating system.
 
 - A page view is a served `GET` with `Sec-Fetch-Dest: document`, which browsers send for the page itself. That leaves out images, scripts, API calls and most bots. Redirects and error pages don't count.
 - Only the name of the referring site is stored, without `www.`, and nothing when it is the same site. Visitors can make it up, so it is shown as text and never as a link.
 - Share links and password resets can carry a key in the path. Parts that look random are stored as `…`. That is a guess, so only Operators and Admins see pages.
+- Browser and system come from `User-Agent` and are stored as a name from a fixed list (`Browser`), without the version. The header itself is not stored, because it can help to recognise someone. It is a guess: Brave and Vivaldi usually look like Chrome, and iPads like Macs.
 - Visitors can also make up pages. At most 100 pages and 100 sites count per host and minute, and 200 of each are kept for every hour and day that has ended.
-- It needs `Sec-Fetch-Dest` and `Referer` in the access log. Installations from before this add them to `traefik.yml` by hand.
+- It needs `Sec-Fetch-Dest`, `Referer` and `User-Agent` in the access log. Installations from before this add them to `traefik.yml` by hand.
 
-**Pages:** `/overview` for all hosts, `/overview/{host}` for one, `/blocked` for single requests. Each has requests and blocks over time, reasons, countries, referring sites, visited pages, errors and response times, for 24 hours, 7 days or 30 days. Charts have one series each in the accent colour: the theme's first two series colours look the same to colour-blind readers.
+**Pages:** `/overview` for all hosts, `/overview/{host}` for one, `/blocked` for single requests. Each has requests and blocks over time, reasons, countries, referring sites, browsers, operating systems, visited pages, errors and response times, for 24 hours, 7 days or 30 days. Charts have one series each in the accent colour: the theme's first two series colours look the same to colour-blind readers.
 
 **Retention:** minutes 48 hours, hours 31 days, days 1 year, page views at most 31 days, single blocked requests 14 days. Everything about a deleted host goes within the hour.
 
-**Privacy:** client addresses are only in the blocked requests and only shown to Operators and Admins. The query string is dropped, because it can contain tokens. The access log itself holds every address, for at most two days.
+**Privacy:** client addresses are only in the blocked requests and only shown to Operators and Admins. The query string is dropped, because it can contain tokens. The access log itself holds every address and `User-Agent`, for at most two days.
 
 **Log rotation:** `traefik/rotate.sh` runs inside Traefik's container, daily or at 100 MB, and keeps one old file. It tells Traefik to open a new file with `USR1`. A separate helper container was tried and didn't come back after Traefik restarted. If Gate is off for longer than one rotation, the requests of the missed file aren't counted.
 
@@ -475,7 +476,7 @@ As much as possible is set in the UI. Four things stay in hand-written files, so
 - **PortConnection**: address and encrypted token of Sockless Port
 - **User**: identity, role, enabled
 - **TrafficBucket**: size, start, host, outcome, country, requests, bytes, response times in eight columns
-- **VisitBucket**: size, start, host, page or referring site, views
+- **VisitBucket**: size, start, host, page, referring site, browser or system, views
 - **BlockedRequest**: time, host, outcome, client IP, country, method, path, firewall rule
 - **LogPosition**: file and offset read so far
 - **TrialMatch**: day, host, path, firewall rule, requests

@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-22. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-25. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -13,6 +13,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - Firewall level per host (Standard, Strict, Strict for Nextcloud), exceptions for single rules, and what to do while CrowdSec is down
 - Overview, statistics per host, blocked requests with the rule behind them, and bans that can be lifted
 - Most visited pages and where visitors came from, on the overview and per host. An existing installation needs two more lines in `traefik.yml` for it (see Update in the README)
+- Browsers and operating systems of page views, without versions, on the overview and per host. An existing installation needs one more line in `traefik.yml` for it (see Update in the README)
 - Users with three roles, two-factor sign-in, optional sign-in through an OpenID Connect provider or with Active Directory, audit log
 - Hosts that redirect to another address, also imported from Nginx Proxy Manager
 - Trying Strict: a host on Standard can report what Strict would refuse, per path and rule, without stopping or banning anyone. An existing installation needs the new files in `deploy/` first (see Update in the README)

@@ -120,6 +120,27 @@ public class AccessLogTests
         Assert.Equal(expected, Parse(Log.Line("public", At, headers: [Document, ("request_Referer", referer)]))!.View!.Referrer);
 
     [Theory]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", "Chrome", "Windows")]
+    [InlineData("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 Edg/143.0.0.0", "Edge", "Windows")]
+    [InlineData("Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36 OPR/125.0.0.0", "Opera", "Linux")]
+    [InlineData("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/29.0 Chrome/136.0.0.0 Mobile Safari/537.36", "Samsung Internet", "Android")]
+    [InlineData("Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0", "Firefox", "Linux")]
+    [InlineData("Mozilla/5.0 (Android 15; Mobile; rv:146.0) Gecko/146.0 Firefox/146.0", "Firefox", "Android")]
+    [InlineData("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Version/26.1 Safari/605.1.15", "Safari", "macOS")]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) Version/26.1 Mobile/15E148 Safari/604.1", "Safari", "iOS")]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) CriOS/143.0.0.0 Mobile/15E148 Safari/604.1", "Chrome", "iOS")]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) FxiOS/146.0 Mobile/15E148 Safari/605.1.15", "Firefox", "iOS")]
+    [InlineData("Mozilla/5.0 (iPhone; CPU iPhone OS 18_7 like Mac OS X) AppleWebKit/537.36 (KHTML, like Gecko) EdgiOS/143.0.0.0 Version/18.0 Mobile/15E148 Safari/604.1", "Edge", "iOS")]
+    [InlineData("Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36", "Chrome", "Other")]
+    [InlineData("Mozilla/5.0 AppleWebKit/537.36 (KHTML, like Gecko; compatible; ExampleBot/2.1) Chrome/143.0.0.0 Safari/537.36", "Other", "Other")]
+    [InlineData("<script>alert(1)</script>", "Other", "Other")]
+    public void Recognises_browsers_and_systems(string userAgent, string browser, string system) =>
+        Assert.Equal(new Browser(browser, system), Parse(Log.Line("public", At, headers: [Document, ("request_User-Agent", userAgent)]))!.View!.Browser);
+
+    [Fact]
+    public void Without_the_header_there_is_no_browser() => Assert.Null(Parse(Log.Line("public", At, headers: Document))!.View!.Browser);
+
+    [Theory]
     [InlineData("/", "/")]
     [InlineData("/docs/getting-started-2026", "/docs/getting-started-2026")]
     [InlineData("/wiki/GettingStartedWithTraefik", "/wiki/GettingStartedWithTraefik")]
@@ -345,6 +366,36 @@ public sealed class StatisticsTests(PostgresFixture postgres) : IAsyncDisposable
             Assert.DoesNotContain("handbook", page);
             Assert.DoesNotContain("Most visited pages", page);
         }
+    }
+
+    [Fact]
+    public async Task Overview_shows_browsers_and_systems_to_viewers()
+    {
+        var @operator = await _app.SignedInAsync(Role.Operator);
+        var viewer = await _app.SignedInAsync(Role.Viewer);
+        var host = (await @operator.AddHostAsync("wiki.example.com")).Replace("/hosts/", "/overview/");
+        await @operator.AddHostAsync("shop.example.com");
+        var (wiki, shop) = (await RouterAsync("wiki"), await RouterAsync("shop"));
+        var now = DateTimeOffset.UtcNow;
+        string With(string router, string userAgent, string kind = "document") =>
+            Log.Line(router, now, headers: [("request_Sec-Fetch-Dest", kind), ("request_User-Agent", userAgent)]);
+        const string firefox = "Mozilla/5.0 (X11; Linux x86_64; rv:146.0) Gecko/20100101 Firefox/146.0";
+        await CollectAsync(now, With(wiki, firefox), With(wiki, firefox), With(wiki, firefox, "image"),
+            With(shop, "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/143.0.0.0 Safari/537.36"));
+
+        Assert.Equal(2, await QueryAsync(db => db.Visits.Where(v => v.Size == BucketSize.Day && v.Kind == VisitKind.Browser && v.Name == "Firefox").SumAsync(v => v.Views, Ct)));
+        Assert.Equal(2, await QueryAsync(db => db.Visits.Where(v => v.Size == BucketSize.Day && v.Kind == VisitKind.System && v.Name == "Linux").SumAsync(v => v.Views, Ct)));
+
+        foreach (var period in (string[])["24h", "7d", "30d"])
+        {
+            var all = await viewer.GetStringAsync($"/overview?period={period}", Ct);
+            Assert.All((string[])["<td>Firefox<", "<td>Linux<", "<td>Chrome<", "<td>Windows<"], cell => Assert.Contains(cell, all));
+            Assert.DoesNotContain("146.0", all);
+        }
+
+        var one = await viewer.GetStringAsync(host, Ct);
+        Assert.Contains("<td>Firefox<", one);
+        Assert.DoesNotContain("<td>Chrome<", one);
     }
 
     [Fact]
