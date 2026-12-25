@@ -119,7 +119,11 @@ public sealed class ServiceChecks(Stack stack)
 
         // A restart by hand works too, and through it the container itself stays.
         var container = await stack.ComposeAsync("ps", "-q", "traefik");
+        Task<string> LastRestartAsync() => stack.ComposeAsync("exec", "-T", "traefik", "grep", "^request=", "/gate/status/status");
+        var before = await LastRestartAsync();
         await admin.SubmitAsync($"{Stack.GateUrl}/services", "Restart Traefik");
+        // Until the script sees the request, everything still looks fine, and the restart would hit the next check.
+        await Stack.EventuallyAsync("Traefik was restarted", async () => await LastRestartAsync() != before);
         await Stack.EventuallyAsync("sites are back", async () => await admin.StatusAsync("https://ready.example.com/") == 200);
         await RunningAsync(admin);
         Assert.Equal(container, await stack.ComposeAsync("ps", "-q", "traefik"));
