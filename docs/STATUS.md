@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-25. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2026-12-27. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -41,7 +41,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 
 ## Not proven yet
 
-Everything has only run on a Windows PC with Docker Desktop, test sites and a test certificate authority. Still to try with a real installation:
+Everything has only run on a Windows PC with Docker Desktop and in the release workflow on Linux, with test sites and a test certificate authority. Still to try with a real installation:
 
 1. Let's Encrypt through Loopia (`le`), and the HTTP challenge for domains at Network Solutions (`le-http`). The other DNS providers were only checked up to the point where Traefik contacts them
 2. Whether visitors' real addresses reach Traefik. If the overview shows "Local network" for a visit from outside, geo rules and bans don't work
@@ -50,11 +50,10 @@ Everything has only run on a Windows PC with Docker Desktop, test sites and a te
 5. An authenticator app on a real phone
 6. The import with the real Nginx Proxy Manager. It was tested with a fresh 2.17.1 on SQLite and made-up hosts, not with MySQL or an older version
 7. OpenID Connect with another provider than Keycloak. Entra ID, Authentik and Authelia should work, but were not tried
-8. The release workflow, which can only run once it is on `main`. The checks of the whole stack have never run on Linux
-9. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
-10. Updating the containers through Sockless Port. Both sides were tested, Port's API with a real Docker engine, but not yet with each other
-11. Sign-in before a site with Authelia or Authentik themselves. It was tested with a stand-in that agrees or refuses
-12. Alerts to the real Slack, Discord and ntfy, and through a mail server with TLS and a login. Each was tested against a stand-in, and email only without encryption
+8. Sign-in with a Windows domain. It was tested with Samba, which should behave the same
+9. Updating the containers through Sockless Port. Both sides were tested, Port's API with a real Docker engine, but not yet with each other
+10. Sign-in before a site with Authelia or Authentik themselves. It was tested with a stand-in that agrees or refuses
+11. Alerts to the real Slack, Discord and ntfy, and through a mail server with TLS and a login. Each was tested against a stand-in, and email only without encryption
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 
