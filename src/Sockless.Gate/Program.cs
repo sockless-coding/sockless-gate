@@ -11,6 +11,7 @@ using Microsoft.Extensions.Options;
 using Sockless.Gate.Common;
 using Sockless.Gate.Domain;
 using Sockless.Gate.Features.Alerts;
+using Sockless.Gate.Features.Api;
 using Sockless.Gate.Features.Auth;
 using Sockless.Gate.Features.Certificates;
 using Sockless.Gate.Features.FirewallRules;
@@ -188,6 +189,7 @@ app.UseAuthorization();
 app.MapStaticAssets().AllowAnonymous().ShortCircuit();
 app.MapGet("/health", () => "ok").AllowAnonymous();
 GetConfig.Map(app);
+ListHostsForPrograms.Map(app);
 app.MapRazorPages().WithStaticAssets();
 
 app.Run();

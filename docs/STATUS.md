@@ -35,6 +35,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - `run sample`: 30 days of made-up statistics in the dev environment, for hosts that can be imported from `dev/sample-hosts.json`
 - The admin page on its own port (8444), published only on the server's LAN address. Port 443 no longer leads to it. An existing installation needs changes for it (see Update in the README)
 - Managing Traefik and CrowdSec from the UI: certificate issuers and DNS logins, bans by hand, firewall rules of your own, restarting and reloading, and updating the containers through Sockless Port (its API is on the branch `feature/stack-api` there)
+- A read-only list of hosts for other programs, such as Sockless Nexus, with tokens made under Users > Programs (`/api/v1/hosts`)
 - Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
 - Traefik raised from 3.7.23 to 3.8.3, because 3.7 only gets critical and security fixes since 3.8 came out. All checks of the whole stack pass with it

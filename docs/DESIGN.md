@@ -164,7 +164,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
-- Exceptions: sign-in, its second step and the return from the OpenID Connect provider (`/sign-in/external` and `/signin-oidc`), first setup, static files (styles, fonts, icons), the health check and `/traefik/config`, which uses its own shared secret.
+- Exceptions: sign-in, its second step and the return from the OpenID Connect provider (`/sign-in/external` and `/signin-oidc`), first setup, static files (styles, fonts, icons), the health check, `/traefik/config`, which uses its own shared secret, and `/api/v1/hosts`, which other programs read with a token. An Admin makes those tokens under Users > Programs. A token only opens that list, only its hash is stored, and the list has no keys, headers or addresses of visitors in it. Like the rest of Gate, it is only reachable from the LAN.
 - First run creates one Admin through a one-time setup step, which asks for the `GATE_SETUP_CODE` from `.env` and disappears once a user exists. No default password. The last Admin can't be removed.
 
 ### Certificates
