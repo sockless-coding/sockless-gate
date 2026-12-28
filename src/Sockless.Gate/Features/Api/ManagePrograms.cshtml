@@ -1,0 +1,39 @@
+@page "/users/programs"
+@model ManageProgramsModel
+@using Sockless.Gate.Features.Api
+@{ ViewData["Title"] = "Programs"; ViewData["Section"] = "Users"; }
+<p class="breadcrumbs"><a href="/users">Users</a> / Programs</p>
+<div class="page-header"><div><h1>Programs</h1><p>What may read the list of hosts without signing in, such as Sockless Nexus. It sees hostnames, backends and who gets in. It can't change anything.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.Created is { } token)
+{
+    <section class="card" role="status">
+        <h2>The new token</h2>
+        <p>Copy it now. It is not shown again.</p>
+        <pre>@token</pre>
+        <p class="secondary">The program reads this address with it, in the header <span class="mono">Authorization: Bearer …</span>:</p>
+        <pre>@($"{Request.Scheme}://{Request.Host}{ListHostsForPrograms.Path}")</pre>
+    </section>
+}
+@if (Model.Tokens.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Program</th><th>Added (UTC)</th><th>Last used (UTC)</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var item in Model.Tokens)
+            {
+                <tr>
+                    <td>@item.Name</td><td class="mono">@item.CreatedAt.UtcDateTime.ToString("yyyy-MM-dd HH:mm")</td><td class="mono">@(item.LastUsedAt?.UtcDateTime.ToString("yyyy-MM-dd HH:mm") ?? "Never")</td>
+                    <td class="row-actions"><form method="post" asp-page-handler="Delete"><input type="hidden" name="id" value="@item.Id"><button class="btn danger" type="submit" aria-label="Remove @item.Name">Remove</button></form></td>
+                </tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<form method="post" class="card">
+    <h2>Add a program</h2>
+    <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" maxlength="@ApiToken.MaxName" placeholder="Sockless Nexus" required></div>
+    <button class="btn" type="submit">Make a token</button>
+</form>

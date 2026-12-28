@@ -29,6 +29,7 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
     public DbSet<Alert> Alerts => Set<Alert>();
     public DbSet<AlertSettings> AlertSettings => Set<AlertSettings>();
     public DbSet<LastBackup> LastBackup => Set<LastBackup>();
+    public DbSet<ApiToken> ApiTokens => Set<ApiToken>();
     public DbSet<AuditEntry> Audit => Set<AuditEntry>();
 
     protected override void OnModelCreating(ModelBuilder builder)
@@ -129,6 +130,11 @@ public sealed class GateDbContext(DbContextOptions<GateDbContext> options) : Ide
             e.Property(s => s.MailSecurity).HasConversion<string>();
         });
         builder.Entity<LastBackup>().Property(b => b.Id).ValueGeneratedNever();
+        builder.Entity<ApiToken>(e =>
+        {
+            e.Property(t => t.Id).ValueGeneratedNever();
+            e.HasIndex(t => t.Hash).IsUnique();
+        });
         builder.Entity<PortConnection>().Property(c => c.Id).ValueGeneratedNever();
         builder.Entity<FirewallRule>(e =>
         {

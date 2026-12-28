@@ -222,6 +222,16 @@ Optional. [Sockless Port](https://github.com/sockless-coding/sockless-port) can 
 
 Updating this way gets newer images, not the files of a new release. For a release of Sockless Gate, follow the steps under [Update](#update).
 
+## Let other programs read the hosts
+
+Optional. [Sockless Nexus](https://github.com/sockless-coding/sockless-nexus) can show which sites are exposed, and which container and device each one leads to. For that, an Admin makes a token under **Users > Programs**. It is shown once.
+
+```sh
+curl -H "Authorization: Bearer sgt_…" https://gate.example.com:8444/api/v1/hosts
+```
+
+The token only opens this list: hostnames, backends, access policies, and whether the firewall and a sign-in service are in front. It can't change anything. Like the admin page, the address only answers on the LAN.
+
 ## Back up and restore
 
 Both scripts are in `deploy/` and need only Docker and a shell.
