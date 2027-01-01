@@ -83,6 +83,7 @@ One deployable project to start with.
 - **htmx** loads links and forms inside the signed-in pages and replaces only the content, so the menu stays in place. Handlers always return whole pages and know nothing about it; everything also works without script. There is no other client-side framework.
   - `wwwroot/js/navigation.js` falls back to a normal page load when the answer is an error, the sign-in page, or has another menu or other files than the open page (changed role, updated Gate). Signing in and out are always normal page loads.
   - htmx's history cache is off. It would keep page content, such as visitors' addresses and recovery codes, in the browser's storage. Back and Forward fetch the page again.
+- **On a phone** it is the same page, with a menu that slides in. Gate can be installed as an app. Its service worker (`wwwroot/sw.js`) keeps only the page that says Gate can't be reached, never other pages: they would stay on the phone after signing out.
 - **PostgreSQL.** Handles steady statistics writes next to config reads.
 
 ### Sign-in
@@ -90,6 +91,7 @@ One deployable project to start with.
 - ASP.NET Core Identity with local accounts, cookie sessions, and lockout after failed attempts. Optional two-factor sign-in with an authenticator app (TOTP) and ten recovery codes.
 - Two-factor sign-in is each user's own choice. Setting it up, turning it off and making new codes need the password. Wrong codes count towards the same lockout as wrong passwords.
 - The authenticator key is encrypted with Data Protection and recovery codes are stored as hashes; Identity would store both as plain text. An Admin can turn it off for someone who lost their phone, and `README.md` has a command for when that is the only Admin.
+- **Passkeys** sign in with the fingerprint, face or PIN of a device, in place of the password and the code. That check is always asked for, so a passkey counts as both steps. Adding or removing one needs the password. They are only for local accounts, because a provider or domain decides at every sign-in whether someone may come in. A new password set by an Admin removes them.
 - Roles are stored locally. A provider's groups map onto the same roles, so authorization code doesn't know the difference.
 - At least one Admin with a password always remains, so an outage of the provider can't lock everyone out.
 
@@ -164,7 +166,7 @@ See `deploy/compose.yaml` and the steps in `README.md`. Image and plugin version
 
 - Use named authorization policies per capability, not role names scattered through endpoints.
 - Deny by default with a fallback policy that requires authentication.
-- Exceptions: sign-in, its second step and the return from the OpenID Connect provider (`/sign-in/external` and `/signin-oidc`), first setup, static files (styles, fonts, icons), the health check, `/traefik/config`, which uses its own shared secret, and `/api/v1/hosts`, which other programs read with a token. An Admin makes those tokens under Users > Programs. A token only opens that list, only its hash is stored, and the list has no keys, headers or addresses of visitors in it. Like the rest of Gate, it is only reachable from the LAN.
+- Exceptions: sign-in (with a passkey too), its second step and the return from the OpenID Connect provider (`/sign-in/external` and `/signin-oidc`), first setup, static files (styles, fonts, icons, and what a browser needs to install Gate as an app), the health check, `/traefik/config`, which uses its own shared secret, and `/api/v1/hosts`, which other programs read with a token. An Admin makes those tokens under Users > Programs. A token only opens that list, only its hash is stored, and the list has no keys, headers or addresses of visitors in it. Like the rest of Gate, it is only reachable from the LAN.
 - First run creates one Admin through a one-time setup step, which asks for the `GATE_SETUP_CODE` from `.env` and disappears once a user exists. No default password. The last Admin can't be removed.
 
 ### Certificates

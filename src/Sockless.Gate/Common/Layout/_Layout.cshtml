@@ -7,9 +7,12 @@
 <html lang="en">
 <head>
     <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#1a1a1a">
     <title>@ViewData["Title"] · Sockless Gate</title>
     <link rel="icon" href="~/favicon.svg" type="image/svg+xml">
+    <link rel="apple-touch-icon" href="~/icons/apple-touch-icon.png">
+    <link rel="manifest" href="~/manifest.webmanifest">
     <link rel="stylesheet" href="~/css/workshop.css">
     <link rel="stylesheet" href="~/css/site.css">
     @* No page content in the browser's storage (historyCacheSize), nothing the content security policy blocks, and
@@ -17,6 +20,9 @@
     <meta name="htmx-config" content='{"historyCacheSize":0,"defaultSettleDelay":0,"includeIndicatorStyles":false,"allowEval":false,"allowScriptTags":false,"scrollIntoViewOnBoost":false}'>
     <script src="~/js/htmx.min.js" defer></script>
     <script src="~/js/navigation.js" defer></script>
+    <script src="~/js/menu.js" defer></script>
+    <script src="~/js/install.js" defer></script>
+    <script src="~/js/passkeys.js" defer></script>
     <script src="~/js/chart.umd.min.js" defer></script>
     <script src="~/js/charts.js" defer></script>
 </head>
@@ -24,8 +30,9 @@
 <a class="skip-link" href="#main-content">Skip to main content</a>
 <div class="loading" id="loading" aria-hidden="true"></div>
 <div class="shell" hx-boost="true" hx-target="#main-content" hx-select="#main-content" hx-swap="outerHTML" hx-sync="this:replace" hx-indicator="#loading">
-    <header class="sidebar">
+    <header class="sidebar" id="sidebar">
         <a class="brand" href="/overview"><img src="~/favicon.svg" alt=""><span><strong>Sockless</strong><span>Gate</span></span></a>
+        <button class="menu-close" type="button" aria-label="Close the menu" data-menu-close><svg class="icon" aria-hidden="true"><use href="/icons.svg#x-mark"/></svg></button>
         <nav class="nav" aria-label="Main">
             <a href="/overview" aria-current="@Current("Overview")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#chart-bar"/></svg>Overview</a>
             <a href="/hosts" aria-current="@Current("Hosts")"><svg class="icon" aria-hidden="true"><use href="/icons.svg#globe-alt"/></svg>Hosts</a>
@@ -66,8 +73,9 @@
             <form method="post" action="/sign-out" asp-antiforgery="true" hx-boost="false"><button type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#arrow-right-start-on-rectangle"/></svg>Sign out</button></form>
         </nav>
     </header>
+    <div class="scrim" data-menu-close></div>
     <div class="column">
-        <div class="topbar"><p>@(section ?? "Sockless Gate")</p></div>
+        <div class="topbar"><button class="menu-button" type="button" aria-label="Menu" aria-expanded="false" aria-controls="sidebar"><svg class="icon" aria-hidden="true"><use href="/icons.svg#bars-3"/></svg></button><p>@(section ?? "Sockless Gate")</p></div>
         <main class="content" id="main-content" tabindex="-1" hx-history-elt>
             @if (TempData["Notice"] is string notice)
             {

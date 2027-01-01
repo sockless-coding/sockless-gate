@@ -93,6 +93,50 @@ public sealed class SignInModel(SignInManager<GateUser> signIn, ExternalAccounts
         return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
     }
 
+    /// <summary>The question that the browser has the device answer. It names nobody, so it doesn't reveal who has a passkey.</summary>
+    public async Task<IActionResult> OnPostPasskeyOptionsAsync()
+    {
+        Response.Headers.CacheControl = "no-store";
+        return Content(await signIn.MakePasskeyRequestOptionsAsync(null), "application/json");
+    }
+
+    /// <summary>A passkey is something you have, opened with something you are or know. So no code is asked after it.</summary>
+    public async Task<IActionResult> OnPostPasskeyAsync(string? credential, CancellationToken ct)
+    {
+        ModelState.Clear(); // the other form was not sent
+        if (await PasskeyOwnerAsync(credential) is not var (user, passkey))
+        {
+            ModelState.AddModelError("", "That passkey doesn't work here, or the account is locked or turned off.");
+            return Page();
+        }
+
+        await signIn.SignInAsync(user, isPersistent: false);
+        db.Audit.Add(AuditEntry.For(user.UserName!, "auth.signed-in", user.UserName!, null, new { Passkey = passkey }));
+        await db.SaveChangesAsync(ct);
+        return LocalRedirect(Url.IsLocalUrl(ReturnUrl) ? ReturnUrl : "/overview");
+    }
+
+    private async Task<(GateUser User, string? Passkey)?> PasskeyOwnerAsync(string? credential)
+    {
+        if (string.IsNullOrEmpty(credential))
+            return null;
+        PasskeyAssertionResult<GateUser> answer;
+        try
+        {
+            answer = await signIn.PerformPasskeyAssertionAsync(credential);
+        }
+        catch (InvalidOperationException)
+        {
+            return null; // nobody asked in this browser, or too long ago
+        }
+
+        // Identity only looks at the passkey, and not at whether its owner may come in.
+        if (!answer.Succeeded || answer.User.IsExternal || !await signIn.CanSignInAsync(answer.User) || await signIn.UserManager.IsLockedOutAsync(answer.User))
+            return null;
+        // Keeps the counter, with which a copied passkey shows.
+        return (await signIn.UserManager.AddOrUpdatePasskeyAsync(answer.User, answer.Passkey)).Succeeded ? (answer.User, answer.Passkey.Name) : null;
+    }
+
     private async Task AuditAsync(GateUser user, string action, CancellationToken ct)
     {
         db.Audit.Add(AuditEntry.For(user.UserName!, action, user.UserName!, null, null));

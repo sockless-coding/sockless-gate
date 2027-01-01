@@ -1,6 +1,6 @@
 # Where the project stands
 
-Last updated: 2026-12-27. Read this first when picking the work up again, and update it at the end of a session.
+Last updated: 2027-01-01. Read this first when picking the work up again, and update it at the end of a session.
 
 ## Done
 
@@ -38,6 +38,7 @@ Both milestones in [DESIGN.md](DESIGN.md) are built and on `main`:
 - A read-only list of hosts for other programs, such as Sockless Nexus, with tokens made under Users > Programs (`/api/v1/hosts`)
 - Releases through a GitHub workflow, numbered year.month.revision, with the image on ghcr.io
 - Checks of the whole stack, run separately (see [their README](../tests/Sockless.Gate.StackTests/README.md))
+- Pages that fit on a phone, Gate as an app, and sign-in with a passkey. Measured and tried in Edge at the size of a phone, with a made-up fingerprint reader
 - Traefik raised from 3.7.23 to 3.8.3, because 3.7 only gets critical and security fixes since 3.8 came out. All checks of the whole stack pass with it
 
 ## Not proven yet
@@ -55,6 +56,7 @@ Everything has only run on a Windows PC with Docker Desktop and in the release w
 9. Updating the containers through Sockless Port. Both sides were tested, Port's API with a real Docker engine, but not yet with each other
 10. Sign-in before a site with Authelia or Authentik themselves. It was tested with a stand-in that agrees or refuses
 11. Alerts to the real Slack, Discord and ntfy, and through a mail server with TLS and a login. Each was tested against a stand-in, and email only without encryption
+12. The app and a passkey on a real phone, Android and iPhone
 
 The plan is in [TRIAL.md](TRIAL.md): a spare hostname next to Nginx Proxy Manager first, then all of the roughly 11 hosts prepared, then one switch that can be undone.
 

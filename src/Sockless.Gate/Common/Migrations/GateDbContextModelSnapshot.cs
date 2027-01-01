@@ -17,7 +17,7 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
     // If you encounter a merge conflict in the line below, it means you need to
     // discard one of the migration branches and recreate its migrations on top of
     // the other branch. See https://aka.ms/efcore-docs-migrations-conflicts for more info.
-    public override string LastMigrationId => "20261228135129_ApiTokens";
+    public override string LastMigrationId => "20270101094543_Passkeys";
 
     protected override void BuildModel(ModelBuilder modelBuilder)
     {
@@ -71,6 +71,56 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
                 b.HasIndex("UserId");
 
                 b.ToTable("AspNetUserLogins");
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserPasskey<System.Guid>", b =>
+            {
+                b.Property<byte[]>("CredentialId")
+                    .HasMaxLength(1024)
+                    .HasColumnType("bytea");
+
+                b.Property<Guid>("UserId")
+                    .HasColumnType("uuid");
+
+                b.ComplexProperty(typeof(Dictionary<string, object>), "Data", "Microsoft.AspNetCore.Identity.IdentityUserPasskey<System.Guid>.Data#IdentityPasskeyData", b1 =>
+                    {
+                        b1.IsRequired();
+
+                        b1.Property<byte[]>("Aaguid");
+
+                        b1.Property<byte[]>("AttestationObject")
+                            .IsRequired();
+
+                        b1.Property<byte[]>("ClientDataJson")
+                            .IsRequired();
+
+                        b1.Property<DateTimeOffset>("CreatedAt");
+
+                        b1.Property<bool>("IsBackedUp");
+
+                        b1.Property<bool>("IsBackupEligible");
+
+                        b1.Property<bool>("IsUserVerified");
+
+                        b1.Property<string>("Name");
+
+                        b1.Property<byte[]>("PublicKey")
+                            .IsRequired();
+
+                        b1.Property<long>("SignCount");
+
+                        b1.PrimitiveCollection<string>("Transports");
+
+                        b1
+                            .ToJson("Data")
+                            .HasColumnType("jsonb");
+                    });
+
+                b.HasKey("CredentialId");
+
+                b.HasIndex("UserId");
+
+                b.ToTable("AspNetUserPasskeys");
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserToken<System.Guid>", b =>
@@ -992,6 +1042,15 @@ partial class GateDbContextModelSnapshot : ModelSnapshot
             });
 
         modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserLogin<System.Guid>", b =>
+            {
+                b.HasOne("Sockless.Gate.Domain.GateUser", null)
+                    .WithMany()
+                    .HasForeignKey("UserId")
+                    .OnDelete(DeleteBehavior.Cascade)
+                    .IsRequired();
+            });
+
+        modelBuilder.Entity("Microsoft.AspNetCore.Identity.IdentityUserPasskey<System.Guid>", b =>
             {
                 b.HasOne("Sockless.Gate.Domain.GateUser", null)
                     .WithMany()

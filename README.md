@@ -232,6 +232,15 @@ curl -H "Authorization: Bearer sgt_…" https://gate.example.com:8444/api/v1/hos
 
 The token only opens this list: hostnames, backends, access policies, and whether the firewall and a sign-in service are in front. It can't change anything. Like the admin page, the address only answers on the LAN.
 
+## On your phone
+
+Sockless Gate works on a phone, and can be installed as an app. Both parts below need HTTPS with a certificate that the phone trusts (see [Certificate of the admin page](#certificate-of-the-admin-page)), and a name instead of an IP address.
+
+- **Install it:** on Android, open Sockless Gate in Chrome and choose **Install app** in its menu. On an iPhone, open it in Safari and choose **Share > Add to Home Screen**. Without a connection to Sockless Gate, the app only says so. It keeps no pages on the phone.
+- **Sign in with your fingerprint or face:** open your own name at the bottom of the menu, choose **Passkeys** and add one. Do that on the phone itself, or on any computer with a fingerprint reader, camera or PIN. It replaces your password and the code of two-factor sign-in.
+
+A passkey belongs to the name in the address. After changing that name, sign in with your password and add new ones.
+
 ## Back up and restore
 
 Both scripts are in `deploy/` and need only Docker and a shell.

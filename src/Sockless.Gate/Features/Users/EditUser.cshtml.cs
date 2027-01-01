@@ -103,6 +103,10 @@ public sealed class EditUserModel(UserManager<GateUser> users, GateDbContext db)
             if (!string.IsNullOrEmpty(Input.Password) &&
                 !Succeeded(await users.ResetPasswordAsync(user, await users.GeneratePasswordResetTokenAsync(user), Input.Password)))
                 return Page();
+            // Whoever had the old password may have added one, and would keep a way in.
+            if (!string.IsNullOrEmpty(Input.Password))
+                foreach (var passkey in await users.GetPasskeysAsync(user))
+                    await users.RemovePasskeyAsync(user, passkey.CredentialId);
         }
 
         db.Audit.Add(AuditEntry.For(User.Identity!.Name!, before is null ? "user.created" : "user.updated", user.UserName!, before,
