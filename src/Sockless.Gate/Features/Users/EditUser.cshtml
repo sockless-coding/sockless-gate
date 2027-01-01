@@ -26,7 +26,7 @@
         <div class="field">
             <label asp-for="Input.Password">@(isNew ? "Password" : "New password (optional)")</label>
             <input asp-for="Input.Password" type="password" autocomplete="new-password">
-            <p class="hint">At least 12 characters.</p><field-error for="Input.Password" />
+            <p class="hint">At least 12 characters.@(isNew ? "" : " A new password also removes the passkeys of this user.")</p><field-error for="Input.Password" />
         </div>
         }
         <div class="check"><input asp-for="Input.Enabled" type="checkbox"><label asp-for="Input.Enabled">Can sign in</label></div>

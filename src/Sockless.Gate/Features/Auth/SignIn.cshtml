@@ -15,3 +15,9 @@
         <p><a class="btn" asp-page="/Auth/SignInExternal" asp-page-handler="Start" asp-route-returnUrl="@Model.ReturnUrl">Sign in with @Model.Oidc.Label</a></p>
     }
 </form>
+<form method="post" asp-page-handler="Passkey" class="passkey" data-passkey="get" data-options-from="/sign-in?handler=PasskeyOptions" data-passkey-when="possible" hidden>
+    <input type="hidden" asp-for="ReturnUrl" id="passkey-return">
+    <input type="hidden" name="credential">
+    <button class="btn" type="submit"><svg class="icon" aria-hidden="true"><use href="/icons.svg#finger-print"/></svg>Sign in with a passkey</button>
+    <p class="field-error" role="alert" data-passkey-problem hidden></p>
+</form>

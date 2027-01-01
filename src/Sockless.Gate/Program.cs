@@ -55,11 +55,17 @@ services.AddIdentityCore<GateUser>(identity =>
         identity.Password.RequiredUniqueChars = 5;
         identity.Lockout.MaxFailedAccessAttempts = 5;
         identity.Lockout.DefaultLockoutTimeSpan = TimeSpan.FromMinutes(15);
+        identity.Stores.SchemaVersion = IdentitySchemaVersions.Version3; // the first with passkeys
         identity.SignIn.RequireConfirmedAccount = true; // "confirmed" means enabled, see EnabledUsersOnly
     })
     .AddUserStore<GateUserStore>().AddSignInManager().AddDefaultTokenProviders()
     .AddClaimsPrincipalFactory<GateClaimsFactory>();
 services.AddScoped<IUserConfirmation<GateUser>, EnabledUsersOnly>();
+services.Configure<IdentityPasskeyOptions>(passkey =>
+{
+    passkey.UserVerificationRequirement = "required"; // a fingerprint, face or PIN, so that it counts as both steps
+    passkey.ResidentKeyRequirement = "required"; // so that nobody has to enter a name first
+});
 services.Configure<SecurityStampValidatorOptions>(o => o.ValidationInterval = TimeSpan.Zero); // role changes apply at once
 services.ConfigureApplicationCookie(cookie =>
 {

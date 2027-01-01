@@ -15,7 +15,7 @@
       const current = next[i].getAttribute('aria-current');
       current ? link.setAttribute('aria-current', current) : link.removeAttribute('aria-current');
     });
-    document.querySelector('.topbar').replaceChildren(...page.querySelector('.topbar').childNodes);
+    document.querySelector('.topbar p').textContent = page.querySelector('.topbar p').textContent;
   };
 
   // As after a normal page load: at the top, and the next Tab goes into the new content.

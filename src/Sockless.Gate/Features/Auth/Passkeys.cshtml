@@ -1,0 +1,48 @@
+@page "/account/passkeys"
+@model PasskeysModel
+@using Sockless.Gate.Features.Auth
+@{ ViewData["Title"] = "Passkeys"; ViewData["Section"] = "Account"; }
+<p class="breadcrumbs"><a href="/account/password">Account</a> / Passkeys</p>
+<div class="page-header"><div><h1>Passkeys</h1><p>Sign in with the fingerprint, face or PIN of your device, without your password or a code.</p></div></div>
+<partial name="/Common/Layout/_Errors.cshtml" />
+@if (Model.CreationOptions is { } options)
+{
+    <form method="post" asp-page-handler="Add" class="card" data-passkey="create" data-options="@options">
+        <h2>Add this device</h2>
+        <div class="field"><label for="name">Name</label><input id="name" name="name" type="text" maxlength="50" placeholder="My phone" autocomplete="off"><p class="hint">To recognise it in the list later.</p></div>
+        <input type="hidden" name="credential">
+        <p class="field-error" role="alert" data-passkey-problem hidden></p>
+        <div class="actions"><button class="btn primary" type="submit">Continue on your device</button><a class="btn" href="/account/passkeys">Cancel</a></div>
+    </form>
+    return;
+}
+@if (Model.Passkeys.Count > 0)
+{
+    <div class="table-card">
+        <table>
+            <thead><tr><th>Name</th><th>Added</th><th class="row-actions">Actions</th></tr></thead>
+            <tbody>
+            @foreach (var passkey in Model.Passkeys)
+            {
+                <tr><td>@passkey.Name</td><td class="nowrap">@passkey.AddedAt.UtcDateTime.ToString("yyyy-MM-dd")</td><td class="row-actions">
+                    <details><summary class="btn danger" aria-label="Remove @passkey.Name">Remove</summary>
+                        <form method="post" asp-page-handler="Remove" asp-route-id="@passkey.Id" class="spaced">
+                            <div class="field"><label for="remove-@passkey.Id">Your password</label><input id="remove-@passkey.Id" name="password" type="password" autocomplete="current-password" required></div>
+                            <button class="btn danger" type="submit">Remove @passkey.Name</button>
+                        </form></details>
+                </td></tr>
+            }
+            </tbody>
+        </table>
+    </div>
+}
+<p class="callout" data-passkey-when="impossible" hidden>Passkeys don't work here. They need a browser that supports them, HTTPS, and a name instead of an IP address.</p>
+<div data-passkey-when="possible" hidden>
+    <form method="post" asp-page-handler="Start" class="card">
+        <h2>Add a passkey</h2>
+        <p>It stays on your device, or in your password manager. Gate never sees your fingerprint or face. Your password keeps working.</p>
+        <div class="field"><label for="start-password">Your password</label><input id="start-password" name="password" type="password" autocomplete="current-password" required></div>
+        <button class="btn primary" type="submit">Add a passkey</button>
+    </form>
+</div>
+<noscript><p class="callout">Passkeys need JavaScript.</p></noscript>

@@ -100,7 +100,7 @@ th.number { text-align: right; }
 /* Badges, callouts */
 .badge { --tone: var(--sl-text-secondary); display: inline-block; padding: 0.125rem 0.5rem; font-size: 0.75rem; white-space: nowrap; color: var(--tone); background: color-mix(in srgb, var(--tone) 10%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 25%, transparent); border-radius: var(--sl-radius-sm); }
 .success { --tone: var(--sl-success); } .warning { --tone: var(--sl-warning); } .danger { --tone: var(--sl-danger); } .info { --tone: var(--sl-info); }
-.callout { --tone: var(--sl-info); padding: 0.75rem var(--sl-space-md); background: color-mix(in srgb, var(--tone) 5%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent); border-radius: var(--sl-radius-md); }
+.callout { --tone: var(--sl-info); padding: 0.75rem var(--sl-space-md); background: color-mix(in srgb, var(--tone) 5%, transparent); border: 1px solid color-mix(in srgb, var(--tone) 20%, transparent); border-radius: var(--sl-radius-md); overflow-wrap: anywhere; }
 .callout.success { --tone: var(--sl-success); } .callout.warning { --tone: var(--sl-warning); } .callout.danger { --tone: var(--sl-danger); }
 .notes { margin-bottom: 0; padding-left: 1.25rem; color: var(--sl-text-secondary); }
 .callout ul { margin: 0; padding-left: 1.25rem; }
@@ -142,16 +142,46 @@ fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
 .gatehouse { display: grid; place-items: center; min-height: 100vh; padding: var(--sl-space-lg); }
 .gatehouse main { width: 100%; max-width: 24rem; }
 .gatehouse .brand { justify-content: center; border: 0; margin-bottom: var(--sl-space-md); }
+.passkey { margin-top: var(--sl-space-md); text-align: center; } .passkey .btn { padding: 0.625rem 1.25rem; }
 
-@media (max-width: 768px) {
+/* Phones, from web-app.md in the guidelines. The sidebar is a menu that slides in, see menu.js. */
+.menu-button, .menu-close, .scrim { display: none; }
+@media (max-width: 768px), (max-height: 500px) and (pointer: coarse) {
   .shell { display: block; height: auto; overflow: visible; }
   .column { overflow: visible; }
-  .content { overflow: visible; padding: var(--sl-space-md); }
-  .topbar { display: none; }
-  .nav { flex-direction: row; flex-wrap: wrap; padding: var(--sl-space-sm); }
-  .nav a, .nav button { width: auto; min-height: 44px; }
-  .nav hr { display: none; }
-  .nav.account { margin-top: 0; }
-  dl { grid-template-columns: 1fr; }
+  .topbar { position: sticky; top: 0; z-index: 5; justify-content: start; gap: var(--sl-space-sm); height: auto; min-height: 3.5rem; padding: env(safe-area-inset-top) max(var(--sl-space-md), env(safe-area-inset-right)) 0 max(var(--sl-space-xs), env(safe-area-inset-left)); }
+  .topbar p { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .menu-button, .menu-close { display: grid; place-items: center; flex: none; width: 2.75rem; height: 2.75rem; padding: 0; color: var(--sl-text); background: none; border: 0; cursor: pointer; }
+  .menu-close { position: absolute; top: calc(env(safe-area-inset-top) + 0.625rem); right: var(--sl-space-sm); }
+  .sidebar { position: fixed; inset: 0 auto 0 0; z-index: 8; width: min(18rem, 85vw); padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left); box-sizing: content-box; overscroll-behavior: contain; visibility: hidden; transform: translateX(-100%); transition: transform var(--sl-duration-normal) var(--sl-ease), visibility 0s var(--sl-duration-normal); }
+  .menu-open { overflow: hidden; }
+  .menu-open .sidebar { visibility: visible; transform: none; transition: transform var(--sl-duration-normal) var(--sl-ease); }
+  .menu-open .scrim { display: block; position: fixed; inset: 0; z-index: 7; background: rgba(0, 0, 0, 0.7); }
+  .nav a, .nav button { min-height: 2.75rem; }
+
+  .content { overflow: visible; padding: var(--sl-space-md) max(var(--sl-space-md), env(safe-area-inset-right)) calc(var(--sl-space-lg) + env(safe-area-inset-bottom)) max(var(--sl-space-md), env(safe-area-inset-left)); scroll-margin-top: 4rem; }
+  .card, .content > .dialog { padding: var(--sl-space-md); }
+  .card-header { flex-wrap: wrap; }
+  .content > .dialog { max-height: calc(100dvh - 2rem); overflow-y: auto; }
+  .btn, .btn.primary, .filters .btn, .periods a { min-height: 2.75rem; }
+  .periods a { display: inline-flex; align-items: center; }
+  /* Safari on iOS zooms in on a field with smaller text, and stays there. */
+  input:not([type=checkbox], [type=radio]), select, textarea, .field input:not([type=checkbox]), .field select, .field textarea { min-height: 2.75rem; font-size: 1rem; }
+  .check { grid-template-columns: 1.5rem 1fr; } .check input { width: 1.25rem; height: 1.25rem; } .check label { padding-block: 0.125rem; }
+  dl { grid-template-columns: 1fr; gap: 0; }
   dt { margin-top: var(--sl-space-sm); }
+  th, td { padding: 0.625rem 0.75rem; }
+  td:first-child { min-width: 9rem; }
+  td .mono, td.mono { overflow-wrap: break-word; } /* An address split in two reads as another one; the table scrolls instead. */
+  .gatehouse { padding: max(var(--sl-space-md), env(safe-area-inset-top)) var(--sl-space-md); }
+}
+/* Without scripts the menu can't open, so the navigation stands above the page. */
+@media (scripting: none) {
+  .menu-button, .menu-close { display: none; }
+}
+@media (scripting: none) and (max-width: 768px) {
+  .sidebar { position: static; width: auto; visibility: visible; transform: none; }
+  .nav { flex-direction: row; flex-wrap: wrap; padding: var(--sl-space-sm); }
+  .nav a, .nav button { width: auto; }
+  .nav hr { display: none; }
 }
